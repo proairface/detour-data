@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "points": [
+    {
+      "id": "liefkenshoektunnel",
+      "name": "Liefkenshoektunnel",
+      "country": "BE",
+      "latitude": 51.296095,
+      "longitude": 4.297230,
+      "radiusMeters": 150,
+      "source": "https://www.liefkenshoektunnel.be/nl/tarieven",
+      "checkedOn": "2026-12-03",
+      "tariffs": [
+        {
+          "validFrom": "2026-01-01",
+          "classes": [
+            { "upToHeightMeters": 3.0, "cents": { "subscription": 440, "card": 620, "cash": 800 } },
+            { "aboveHeightMeters": 3.0, "fromMinute": 1320, "untilMinute": 360, "cents": { "subscription": 440, "card": 620, "cash": 800 } },
+            { "aboveHeightMeters": 3.0, "cents": { "subscription": 1760, "card": 2190, "cash": 2500 } }
+          ]
+        },
+        {
+          "validFrom": "2027-01-01",
+          "classes": [
+            { "upToHeightMeters": 3.0, "cents": { "subscription": 449, "card": 632, "cash": 800 } },
+            { "aboveHeightMeters": 3.0, "fromMinute": 1320, "untilMinute": 360, "cents": { "subscription": 449, "card": 632, "cash": 800 } },
+            { "aboveHeightMeters": 3.0, "cents": { "subscription": 1795, "card": 2234, "cash": 2500 } }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kiltunnel",
+      "name": "Kiltunnel",
+      "country": "NL",
+      "latitude": 51.772622,
+      "longitude": 4.626889,
+      "radiusMeters": 150,
+      "source": "https://kiltunnel.nl/tarieven",
+      "checkedOn": "2026-12-03",
+      "tariffs": [
+        {
+          "validFrom": "2002-01-01",
+          "classes": [
+            { "upToHeightMeters": 2.3, "cents": { "subscription": 145, "card": 200, "cash": 200 } },
+            { "aboveHeightMeters": 2.3, "cents": { "subscription": 380, "card": 500, "cash": 500 } }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "westerscheldetunnel",
+      "name": "Westerscheldetunnel",
+      "country": "NL",
+      "latitude": 51.368409,
+      "longitude": 3.798609,
+      "radiusMeters": 150,
+      "source": "https://www.westerscheldetunnel.nl/nl/tarieven-betaalmiddelen/tarieven/",
+      "checkedOn": "2026-12-03",
+      "tariffs": [
+        {
+          "validFrom": "2024-12-30",
+          "classes": [
+            { "upToHeightMeters": 3.0, "cents": { "subscription": 0, "card": 0, "cash": 0 } },
+            { "aboveHeightMeters": 3.0, "cents": { "subscription": 1100, "card": 1820, "cash": 1820 } }
+          ]
+        }
+      ]
+    }
+  ]
+}
