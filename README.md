@@ -40,3 +40,31 @@ on the road; Overpass was not reachable at run time from Cloudflare's Workers, w
 - The data is © OpenStreetMap contributors under the ODbL 1.0, and so is this file as a database
   derived from it. Detour shows "© OpenStreetMap contributors" wherever it uses it.
 - Don't edit the file by hand: fix a wrong camera in OpenStreetMap, and the next run picks it up.
+
+## `level-crossings.json`: expected closures of Dutch level crossings
+
+Written weekly (Monday 04:23 UTC) by `.github/workflows/level-crossings.yml`, which runs
+`scripts/level-crossings.mjs`. For each public level crossing in the Netherlands that has barriers
+or lights (ProRail's `Overwegen`, the `Overwegpunt` layer of its map server) and passenger trains
+over it (OVapi's GTFS timetable), it gives per hour of the day how many seconds the crossing is
+expected to be closed, and how long a vehicle arriving at a random moment in that hour waits on
+average. Detour (app and web) finds the crossings on a route itself and warns or advises when it
+plans one.
+
+- Each crossing: `id` (ProRail's PUIC), `name`, `place`, `type` (`AHOB`, `AHOB-MINI`, `AOB`, ...),
+  `tracks`, `lat`, `lon`, `rail` (the track's bearing there, 0..179 degrees, so a road running
+  alongside the track is not taken for one crossing it), and `weekday`, `saturday`, `sunday`, each
+  `{ trains, closed: [24], wait: [24] }`, seconds, hour 0 first, local time.
+- **A model, not a measurement.** Each train closes the crossing from 45 s before it gets there
+  until 15 s after (the ministry's 2020 level-crossing benchmark and two Hilversum crossing studies
+  give 25 to 40 s of warning before a train at speed); a stop at a station within 300 m holds it
+  closed for up to 2 minutes of the stop. Each day type is the median per hour over every such day
+  in the next three weeks (Tuesday to Thursday for a weekday), so one day with work on the line
+  doesn't stand for all of them.
+- **Freight trains are not in it.** Crossings on freight-only lines (ports, industry: 469 of them
+  on 5 December 2026) are left out, and on mixed lines the closures are too low.
+- When ProRail or the timetable gives no usable answer, or fewer than 300 crossings come out, the
+  run fails and last week's file stays. Each run keeps ProRail's answer as the `prorail-answer`
+  artifact for 30 days.
+- Sources: crossings © ProRail, CC BY 4.0; timetable OVapi, CC0 1.0, its track shapes ODbL 1.0.
+  This file as a database is ODbL 1.0. Detour credits ProRail and OVapi wherever it uses it.
