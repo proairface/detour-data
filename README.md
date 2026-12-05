@@ -22,3 +22,21 @@ Committing a change here is the whole publish step; no app release is needed for
   keep `source` pointing at that page. Don't enter prices from a search result.
 - A point's `latitude`/`longitude` is the middle of the tunnel tube, measured on the OpenStreetMap
   road through it, with `radiusMeters` 150. Don't move it onto land, where other roads run.
+
+## `speed-cameras.json`: fixed speed cameras and section controls
+
+Written weekly (Monday 03:41 UTC) by `.github/workflows/speed-cameras.yml`, which runs
+`scripts/speed-cameras.mjs`: every `highway=speed_camera` node and `type=enforcement` relation in
+the Netherlands and Belgium, from OpenStreetMap through the Overpass API. Detour (app and web)
+fetches the file and finds cameras along a route itself, so nothing asks Overpass while a driver is
+on the road; Overpass was not reachable at run time from Cloudflare's Workers, which is why.
+
+- Each camera: `id` (`n` + OSM node id, or `r` + relation id for a section control), `lat`,
+  `lon`, `kind` (`FIXED` or `SECTION`), and when OpenStreetMap has them `maxspeed` (km/h),
+  `direction` (as tagged) and, for a section control, `end` (`[lat, lon]` of its `to` member).
+- When no Overpass server gives a usable answer, or one gives fewer than 50 cameras, the run fails
+  and last week's file stays. Each run keeps Overpass's own answer as the `overpass-answer`
+  artifact for 30 days.
+- The data is © OpenStreetMap contributors under the ODbL 1.0, and so is this file as a database
+  derived from it. Detour shows "© OpenStreetMap contributors" wherever it uses it.
+- Don't edit the file by hand: fix a wrong camera in OpenStreetMap, and the next run picks it up.
