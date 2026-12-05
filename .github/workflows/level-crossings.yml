@@ -1,0 +1,56 @@
+# Weekly: writes level-crossings.json (expected closures of Dutch public level crossings per hour,
+# from ProRail's crossings and OVapi's passenger-rail timetable) and commits it when it changed.
+# When a source gives no usable answer the run fails and last week's file stays as it is. Also runs
+# on a push that changes the script or this file, committing to that branch, so a change can be
+# tried before merge.
+name: Level crossings
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/level-crossings.mjs"
+      - ".github/workflows/level-crossings.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: level-crossings-${{ github.ref }}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Tests
+        run: node --test scripts/*.test.mjs
+      - name: Download the timetable (OVapi GTFS, about 300 MB)
+        run: |
+          curl -sSfL --retry 3 --max-time 900 -A "Detour/1 (weekly level-crossing list; github.com/proairface/detour-data)" \
+            -o /tmp/gtfs-nl.zip https://gtfs.ovapi.nl/nl/gtfs-nl.zip
+          unzip -o -q /tmp/gtfs-nl.zip routes.txt trips.txt calendar_dates.txt shapes.txt stop_times.txt -d /tmp/gtfs
+      - name: Build the list
+        run: node scripts/level-crossings.mjs level-crossings.json /tmp/gtfs
+      - name: Keep ProRail's own answer for checking
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: prorail-answer
+          path: prorail-answer.json
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Commit when changed
+        run: |
+          rm -f prorail-answer.json
+          if git diff --quiet -- level-crossings.json && git ls-files --error-unmatch level-crossings.json >/dev/null 2>&1; then
+            echo "level-crossings.json unchanged"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add level-crossings.json
+          git commit -m "Level crossings: weekly update from ProRail and the OVapi timetable"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
