@@ -22,9 +22,20 @@ test("a zone keeps its name and rule tags, not the rest", () => {
 });
 
 test("build reads a GeoJSON text sequence per country", () => {
-  const f = (id) => "\x1e" + JSON.stringify({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: [[square], [square]] }, properties: { "@type": "way", "@id": id } });
+  const f = (id) => "\x1e" + JSON.stringify({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: [[square], [square]] }, properties: { "@type": "way", "@id": id, name: `Milieuzone ${id}` } });
   const out = build([["NL", f(2) + "\n" + f(1) + "\n"], ["BE", ""]]);
   assert.deepEqual(out.countries, ["NL", "BE"]);
   assert.deepEqual(out.zones.map((z) => z.id), ["w1", "w2"]);
   assert.equal(out.zones[0].rings.length, 2);
+});
+
+test("a zone for mopeds only, or one that doesn't say it is a zone, is left out", () => {
+  const f = (properties) => zone({ type: "Feature", geometry: { type: "Polygon", coordinates: [square] }, properties: { "@type": "way", "@id": 1, ...properties } }, "NL");
+  assert.equal(f({ name: "Milieuzone Amsterdam brom- en snorfietsen", website: "https://x.nl" }), null);
+  assert.equal(f({ name: "Gebouw D", start_date: "1974" }), null);
+  assert.equal(f({}), null);
+  assert.ok(f({ name: "Milieuzone Eindhoven", start_date: "2021-01-01" }));
+  assert.ok(f({ "hgv:conditional": "no @ (fuel=diesel AND emissions<euro_6)" }));
+  assert.ok(f({ name: "Lage-emissiezone Gent" }));
+  assert.ok(f({ name: "Zone de basses émissions Bruxelles" }));
 });

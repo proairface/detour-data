@@ -53,13 +53,27 @@ export function simplifyRing(ring, tolerance = SIMPLIFY_METERS) {
 
 const round = (n) => Math.round(n * 1e5) / 1e5;
 
-/** One zone from one GeoJSON feature, or null when it is not an area. */
+/** A rule tag: who may or may not enter (`motor_vehicle:conditional`, `hgv:conditional`, ...). */
+const RULE = /^(motor_vehicle|hgv|goods|motorcar)(:.*)?$|^(low|zero)_emission_zone:/;
+/** A name that says what the area is, in Dutch, French or English. */
+const ZONE_NAME = /milieu|emissie|émission|emission|\blez\b|\bze-?zone/i;
+/** A zone for mopeds only (Amsterdam's, a campus's): not something a van needs to hear about. */
+const MOPEDS_ONLY = /brom|snorfiets|cyclomoteur|moped/i;
+
+/**
+ * One zone from one GeoJSON feature, or null when it is not an area or not one a van driver needs:
+ * a zone for mopeds only, or one with no rule, no website and a name that doesn't say it is a zone
+ * (measured 10 December 2026: "Gebouw D", a building from 1974, and an outline without any tags).
+ */
 export function zone(feature, country) {
   const g = feature.geometry;
   const polygons = g?.type === "Polygon" ? [g.coordinates] : g?.type === "MultiPolygon" ? g.coordinates : null;
   if (!polygons) return null;
   const p = feature.properties ?? {};
   const tags = Object.fromEntries(Object.entries(p).filter(([k]) => KEEP.test(k)));
+  const name = String(p.name ?? "");
+  if (MOPEDS_ONLY.test(name)) return null;
+  if (!Object.keys(tags).some((k) => RULE.test(k)) && !tags.website && !ZONE_NAME.test(name)) return null;
   // Outer rings only: a hole in a zone (a through road left out) is too small to matter at stop level.
   const rings = polygons.map((poly) => simplifyRing(poly[0]).map(([lon, lat]) => [round(lon), round(lat)]));
   return { id: `${String(p["@type"] ?? p.type ?? "x")[0]}${p["@id"] ?? p.id}`, country, name: p.name ?? null, tags, rings };
