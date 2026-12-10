@@ -103,6 +103,28 @@ the ones ahead.
 - The places are © OpenStreetMap contributors under the ODbL 1.0, and so is this file as a database
   derived from it. Fix a wrong place in OpenStreetMap; the next run picks it up.
 
+## `parking-garages.json`: parking garages and their height limit
+
+Written by the same weekly run as `rest-parkings.json` (`.github/workflows/rest-parkings.yml`), from
+the same osmium cut plus five tables of the RDW's Open Data Parkeren, with
+`scripts/parking-garages.mjs`. Detour shows the garages near the stop a van is driving to, against
+the van's height.
+
+- Each garage: `id` (`w`/`n`/`r` + OSM id, or `rdw:` + the RDW's area manager and area id for a
+  garage OSM doesn't have), `lat`, `lon`, and when known `name`, `maxHeight` in metres with
+  `heightFrom` (`OSM` or `RDW`), `underground`, `fee`, `capacity`.
+- OSM gives `amenity=parking` with `parking=multi-storey` or `underground`, leaving out
+  `access=private/no`. Its `maxheight` is read in the forms on signs ("2.1", "2,10", "210 cm",
+  "6'6\"").
+- The RDW (CC0) gives its GARAGEP areas, positioned by their outline (GEOMETRIE GEBIED) or the GEO
+  Parkeer Garages table, with `maximumvehicleheight` in cm from SPECIFICATIES PARKEERGEBIED. A
+  garage joins the OSM garage within 150 m of it; where both give a height the lower one is used.
+- Heights outside 1.5 to 4.5 m count as unknown: the RDW has many "100" (1.00 m) placeholders.
+- Fewer than 500 garages in NL or 150 in BE means a broken extract: the run fails and last week's
+  file stays.
+- Places © OpenStreetMap contributors (ODbL 1.0); RDW heights CC0. The sign at the entrance always
+  counts.
+
 ## `coverage-report.md`: what OpenStreetMap knows, before building on it
 
 Written by `.github/workflows/osm-coverage.yml` (by hand, or on a push that changes it), which runs
