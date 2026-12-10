@@ -42,7 +42,7 @@ const round6 = (v) => Math.round(v * 1e6) / 1e6;
 
 const M_PER_DEG = 111_320;
 
-function metersBetween(a, b) {
+export function metersBetween(a, b) {
   const kx = M_PER_DEG * Math.cos(((a[1] + b[1]) / 2) * Math.PI / 180);
   return Math.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * M_PER_DEG);
 }
