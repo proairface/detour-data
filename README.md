@@ -68,3 +68,15 @@ plans one.
   artifact for 30 days.
 - Sources: crossings © ProRail, CC BY 4.0; timetable OVapi, CC0 1.0, its track shapes ODbL 1.0.
   This file as a database is ODbL 1.0. Detour credits ProRail and OVapi wherever it uses it.
+
+## `coverage-report.md`: what OpenStreetMap knows, before building on it
+
+Written by `.github/workflows/osm-coverage.yml` (by hand, or on a push that changes it), which runs
+`scripts/osm-coverage.sh` and `scripts/osm-coverage.mjs` on Geofabrik's Netherlands and Belgium
+extracts. It counts fuel stations (opening hours, fuel types), rest areas and truck parking, parking
+garages (heights) and loading spots, with the share of each that carries the tags Detour would use.
+It is a measurement for Detour's plan for fuel stations and parking, not a data file the app reads.
+
+- It reads Geofabrik's extracts (checked against their `.md5`) instead of Overpass, which failed
+  most requests on the day this was first measured.
+- Data © OpenStreetMap contributors, ODbL 1.0.
