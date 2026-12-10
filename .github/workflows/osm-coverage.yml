@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   measure:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-26.04 (ubuntu-latest from December 2026) has no osmium-tool package.
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -39,7 +40,7 @@ jobs:
           ua="detour-data/1 (github.com/proairface/detour-data)"
           for c in netherlands belgium; do
             url="https://download.geofabrik.de/europe/$c-latest.osm.pbf"
-            curl -fsSL --retry 3 -A "$ua" -o "/tmp/osm/$c.md5" "$url.md5"
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -A "$ua" -o "/tmp/osm/$c.md5" "$url.md5"
             for attempt in 1 2 3 4 5 6; do
               if curl -fsSL --retry 3 --retry-all-errors -C - -A "$ua" -o "/tmp/osm/$c.osm.pbf" "$url"; then break; fi
               echo "attempt $attempt for $c stopped at $(stat -c %s "/tmp/osm/$c.osm.pbf" 2>/dev/null || echo 0) bytes"

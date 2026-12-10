@@ -69,6 +69,105 @@ plans one.
 - Sources: crossings © ProRail, CC BY 4.0; timetable OVapi, CC0 1.0, its track shapes ODbL 1.0.
   This file as a database is ODbL 1.0. Detour credits ProRail and OVapi wherever it uses it.
 
+## `rest-parkings.json`: rest areas, services and truck parkings
+
+Written weekly (Monday 05:07 UTC) by `.github/workflows/rest-parkings.yml`, which cuts Geofabrik's
+Dutch and Belgian OpenStreetMap extracts with `scripts/rest-parkings.sh` and runs
+`scripts/rest-parkings.mjs`. Detour (app and web) finds the places along a route itself and lists
+the ones ahead.
+
+- Each place: `id` (`w`/`n`/`r` + OSM id, or `datex:` + the table's id for an NDW site with no OSM
+  place near it), `lat`, `lon`, `kind` (`REST_AREA`, `SERVICES` or `TRUCK_PARKING`), and when known
+  `name`, `hgv` (`true` trucks allowed, `false` not; missing is unknown), `truckSpaces` with
+  `truckSpacesFrom` (`OSM`, `NDW`, `NDW 2016` or `AWV 2021`), `fee`, `toilets`, `shower`, `fuel`,
+  `food`, `overnight`, `maxstayMinutes`, and `ndw` (the NDW id, for live occupancy).
+- OSM gives the places: `highway=rest_area`, `highway=services`, and `amenity=parking` with
+  `hgv=yes/designated`. A truck parking inside a rest area or services is folded into it; toilets,
+  showers, fuel and food inside a place's outline count as its facilities.
+- Truck spaces come from road operators' DATEX II tables when OSM has none: a table's site joins the
+  OSM place within 150 m of it (or that it lies in). NDW's current table (8 sites, CC0) is fetched
+  each run and its sites stay in even with no OSM place near. The two old tables in
+  `sources/truck-parkings-datex.json` add spaces only to a place OSM has, because a parking may
+  have gone since:
+  - **AWV 2021**: "Truck Parkings Vlaanderen" of Agentschap Wegen en Verkeer, version of 10 November
+    2021, from transportdata.be (dataset `truck-parkings-vlaanderen`), CC BY. Credit AWV wherever
+    these numbers are shown.
+  - **NDW 2016**: NDW's truck parking table of July 2016, the copy on the EU's access point
+    (data.europa.eu, dataset `etpa`). NDW publishes its open data under CC0. ⚠️ The EU portal itself
+    lists the European Commission's reuse notice for this copy; that NDW's own CC0 covers it is our
+    reading, not something either party has confirmed.
+  Regenerate that file only if a table changes: `node scripts/rest-parkings.mjs --extract
+  sources/truck-parkings-datex.json "AWV:2021=awv.xml" "NDW:2016=ndw-2016.xml"`.
+- Fewer than 300 places in NL or 150 in BE means a broken extract: the run fails and last week's
+  file stays.
+- The places are © OpenStreetMap contributors under the ODbL 1.0, and so is this file as a database
+  derived from it. Fix a wrong place in OpenStreetMap; the next run picks it up.
+
+## `parking-garages.json`: parking garages and their height limit
+
+Written by the same weekly run as `rest-parkings.json` (`.github/workflows/rest-parkings.yml`), from
+the same osmium cut plus five tables of the RDW's Open Data Parkeren, with
+`scripts/parking-garages.mjs`. Detour shows the garages near the stop a van is driving to, against
+the van's height.
+
+- Each garage: `id` (`w`/`n`/`r` + OSM id, or `rdw:` + the RDW's area manager and area id for a
+  garage OSM doesn't have), `lat`, `lon`, and when known `name`, `maxHeight` in metres with
+  `heightFrom` (`OSM` or `RDW`), `underground`, `fee`, `capacity`.
+- OSM gives `amenity=parking` with `parking=multi-storey` or `underground`, leaving out
+  `access=private/no`. Its `maxheight` is read in the forms on signs ("2.1", "2,10", "210 cm",
+  "6'6\"").
+- The RDW (CC0) gives its GARAGEP areas, positioned by their outline (GEOMETRIE GEBIED) or the GEO
+  Parkeer Garages table, with `maximumvehicleheight` in cm from SPECIFICATIES PARKEERGEBIED. A
+  garage joins the OSM garage within 150 m of it; where both give a height the lower one is used.
+- Heights outside 1.5 to 4.5 m count as unknown: the RDW has many "100" (1.00 m) placeholders.
+- Fewer than 500 garages in NL or 150 in BE means a broken extract: the run fails and last week's
+  file stays.
+- Places © OpenStreetMap contributors (ODbL 1.0); RDW heights CC0. The sign at the entrance always
+  counts.
+
+## `fuel-prices.json`: the CBS's average pump prices per day
+
+Written weekly by `.github/workflows/fuel-prices.yml` with `scripts/fuel-prices.mjs`, from CBS table
+80416ned ("Pompprijzen motorbrandstoffen"), downloaded on GitHub's runners through the CBS's OData
+API. Detour moves a driver's own fill price, when it is more than two weeks old, by as much as this
+average moved since that day. It is never shown as the price at a station.
+
+- `days` (ascending, `YYYY-MM-DD`, about the last 400) and one list per grade, `euro95`, `diesel`
+  and `lpg`, in euro per litre, `null` where the CBS has none.
+- The columns are found by their title in the table's DataProperties, so a renamed key fails the
+  run instead of writing nothing. A price outside 0.30 to 5.00 is dropped.
+- A newest day older than 21 days means the CBS feed stopped: the run fails and last week's file
+  stays.
+- Source: CBS, CC BY 4.0. National averages from fuel-card payments, not station prices.
+
+## `fuel-stations.json`: fuel stations and their opening hours
+
+Written by the same weekly run as `rest-parkings.json`, from the same osmium cut, with
+`scripts/fuel-stations.mjs`. Detour lists the stations along the route and says whether each is open
+when the van gets there.
+
+- Each station: `id` (`n`/`w`/`r` + OSM id), `country`, `lat`, `lon`, and when OSM has them `brand`
+  (or the operator), `name` (when it differs from the brand), `hours` (the raw `opening_hours`, at most
+  200 characters), `diesel`, `hgvDiesel`, `adblue`, `lpg`, `cng`, `hgv` (true or false only when OSM
+  says so), `unstaffed` (`automated=yes` or `self_service=only`).
+- Not `access=private/no` or `disused=yes`. A station mapped as a point and as an area is kept once:
+  the area, with the point's tags filling gaps.
+- Fewer than 2,500 stations in NL or 1,500 in BE means a broken extract: the run fails.
+- © OpenStreetMap contributors (ODbL 1.0). Opening hours are as mapped and can be out of date.
+
+## `emission-zones.json`: low and zero emission zones
+
+Written by the same weekly run as `rest-parkings.json`, from the same Geofabrik extracts, with
+`scripts/emission-zones.sh` and `scripts/emission-zones.mjs`. Detour tells the driver that a stop or
+the route lies inside a zone and names it; it does not decide whether the van may enter.
+
+- Each zone: `id` (`w`/`r` + OSM id), `country`, `name`, `tags` (the name, `website`, and the
+  `low_emission_zone*`, `zone:*`, `motor_vehicle*`, `hgv*` and `goods*` tags as mapped), and
+  `rings`, the outer outlines simplified to about 15 m, `[lon, lat]`.
+- Only `boundary=low_emission_zone` mapped as an area. Holes are left out.
+- © OpenStreetMap contributors (ODbL 1.0). The signs at the zone and the city's own page always
+  count: rules differ per city and per vehicle, and change.
+
 ## `coverage-report.md`: what OpenStreetMap knows, before building on it
 
 Written by `.github/workflows/osm-coverage.yml` (by hand, or on a push that changes it), which runs
