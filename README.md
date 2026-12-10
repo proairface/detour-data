@@ -125,6 +125,34 @@ the van's height.
 - Places © OpenStreetMap contributors (ODbL 1.0); RDW heights CC0. The sign at the entrance always
   counts.
 
+## `fuel-prices.json`: the CBS's average pump prices per day
+
+Written weekly by `.github/workflows/fuel-prices.yml` with `scripts/fuel-prices.mjs`, from CBS table
+80416ned ("Pompprijzen motorbrandstoffen"), downloaded on GitHub's runners through the CBS's OData
+API. Detour moves a driver's own fill price, when it is more than two weeks old, by as much as this
+average moved since that day. It is never shown as the price at a station.
+
+- `days` (ascending, `YYYY-MM-DD`, about the last 400) and one list per grade, `euro95`, `diesel`
+  and `lpg`, in euro per litre, `null` where the CBS has none.
+- The columns are found by their title in the table's DataProperties, so a renamed key fails the
+  run instead of writing nothing. A price outside 0.30 to 5.00 is dropped.
+- A newest day older than 21 days means the CBS feed stopped: the run fails and last week's file
+  stays.
+- Source: CBS, CC BY 4.0. National averages from fuel-card payments, not station prices.
+
+## `emission-zones.json`: low and zero emission zones
+
+Written by the same weekly run as `rest-parkings.json`, from the same Geofabrik extracts, with
+`scripts/emission-zones.sh` and `scripts/emission-zones.mjs`. Detour tells the driver that a stop or
+the route lies inside a zone and names it; it does not decide whether the van may enter.
+
+- Each zone: `id` (`w`/`r` + OSM id), `country`, `name`, `tags` (the name, `website`, and the
+  `low_emission_zone*`, `zone:*`, `motor_vehicle*`, `hgv*` and `goods*` tags as mapped), and
+  `rings`, the outer outlines simplified to about 15 m, `[lon, lat]`.
+- Only `boundary=low_emission_zone` mapped as an area. Holes are left out.
+- © OpenStreetMap contributors (ODbL 1.0). The signs at the zone and the city's own page always
+  count: rules differ per city and per vehicle, and change.
+
 ## `coverage-report.md`: what OpenStreetMap knows, before building on it
 
 Written by `.github/workflows/osm-coverage.yml` (by hand, or on a push that changes it), which runs

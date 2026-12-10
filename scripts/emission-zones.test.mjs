@@ -1,0 +1,30 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build, simplifyRing, zone } from "./emission-zones.mjs";
+
+const square = [[5.10, 52.08], [5.10, 52.10], [5.101, 52.1], [5.13, 52.1], [5.13, 52.08], [5.10, 52.08]];
+
+test("simplify drops a point on a straight edge and keeps the ring closed", () => {
+  const out = simplifyRing(square);
+  assert.equal(out.length, 5);
+  assert.deepEqual(out[0], out.at(-1));
+});
+
+test("a zone keeps its name and rule tags, not the rest", () => {
+  const z = zone({ type: "Feature", geometry: { type: "Polygon", coordinates: [square] },
+    properties: { "@type": "relation", "@id": 42, name: "Milieuzone Utrecht", boundary: "low_emission_zone",
+      "low_emission_zone:type": "diesel", website: "https://example.nl", note: "x" } }, "NL");
+  assert.equal(z.id, "r42");
+  assert.equal(z.name, "Milieuzone Utrecht");
+  assert.deepEqual(Object.keys(z.tags).sort(), ["low_emission_zone:type", "name", "website"]);
+  assert.equal(z.rings.length, 1);
+  assert.equal(zone({ geometry: { type: "LineString", coordinates: square } }, "NL"), null);
+});
+
+test("build reads a GeoJSON text sequence per country", () => {
+  const f = (id) => "\x1e" + JSON.stringify({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: [[square], [square]] }, properties: { "@type": "way", "@id": id } });
+  const out = build([["NL", f(2) + "\n" + f(1) + "\n"], ["BE", ""]]);
+  assert.deepEqual(out.countries, ["NL", "BE"]);
+  assert.deepEqual(out.zones.map((z) => z.id), ["w1", "w2"]);
+  assert.equal(out.zones[0].rings.length, 2);
+});

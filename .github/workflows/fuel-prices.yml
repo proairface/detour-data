@@ -1,0 +1,60 @@
+# Weekly: writes fuel-prices.json (the CBS's national average pump prices per day, table 80416ned,
+# CC BY 4.0) and commits it when it changed. When the CBS gives no usable answer the run fails and
+# last week's file stays as it is. Also runs on a push that changes the script or this file,
+# committing to that branch, so a change can be tried before merge.
+name: Fuel prices
+
+on:
+  schedule:
+    - cron: "17 5 * * 2"
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/fuel-prices.mjs"
+      - ".github/workflows/fuel-prices.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fuel-prices-${{ github.ref }}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Tests
+        run: node --test scripts/fuel-prices.test.mjs
+      - name: Download table 80416ned from the CBS
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/cbs
+          base="https://opendata.cbs.nl/ODataApi/odata/80416ned"
+          curl -fsS --retry 4 --retry-delay 10 -o /tmp/cbs/properties.json "$base/DataProperties?\$format=json"
+          # TypedDataSet pages at 10,000 rows; follow odata.nextLink until there is none.
+          url="$base/TypedDataSet?\$format=json"
+          n=0
+          while [ -n "$url" ]; do
+            n=$((n + 1))
+            curl -fsS --retry 4 --retry-delay 10 -o "/tmp/cbs/data-$n.json" "$url"
+            url=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(j["odata.nextLink"]??"")' "/tmp/cbs/data-$n.json")
+            [ "$n" -lt 20 ] || { echo "too many pages"; exit 1; }
+          done
+          echo "pages: $n"
+          node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/cbs/properties.json","utf8"));for(const p of j.value)console.log(p.Type,p.Key,"|",p.Title)'
+          node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify(j.value.slice(-3)))' "/tmp/cbs/data-$n.json"
+      - name: Write fuel-prices.json
+        run: node scripts/fuel-prices.mjs fuel-prices.json /tmp/cbs/properties.json /tmp/cbs/data-*.json
+      - name: Commit when changed
+        run: |
+          if git diff --quiet -- fuel-prices.json && git ls-files --error-unmatch fuel-prices.json >/dev/null 2>&1; then
+            echo "fuel-prices.json unchanged"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fuel-prices.json
+          git commit -m "Fuel prices: weekly update from the CBS"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
