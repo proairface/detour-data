@@ -69,6 +69,40 @@ plans one.
 - Sources: crossings © ProRail, CC BY 4.0; timetable OVapi, CC0 1.0, its track shapes ODbL 1.0.
   This file as a database is ODbL 1.0. Detour credits ProRail and OVapi wherever it uses it.
 
+## `rest-parkings.json`: rest areas, services and truck parkings
+
+Written weekly (Monday 05:07 UTC) by `.github/workflows/rest-parkings.yml`, which cuts Geofabrik's
+Dutch and Belgian OpenStreetMap extracts with `scripts/rest-parkings.sh` and runs
+`scripts/rest-parkings.mjs`. Detour (app and web) finds the places along a route itself and lists
+the ones ahead.
+
+- Each place: `id` (`w`/`n`/`r` + OSM id, or `datex:` + the table's id for an NDW site with no OSM
+  place near it), `lat`, `lon`, `kind` (`REST_AREA`, `SERVICES` or `TRUCK_PARKING`), and when known
+  `name`, `hgv` (`true` trucks allowed, `false` not; missing is unknown), `truckSpaces` with
+  `truckSpacesFrom` (`OSM`, `NDW`, `NDW 2016` or `AWV 2021`), `fee`, `toilets`, `shower`, `fuel`,
+  `food`, `overnight`, `maxstayMinutes`, and `ndw` (the NDW id, for live occupancy).
+- OSM gives the places: `highway=rest_area`, `highway=services`, and `amenity=parking` with
+  `hgv=yes/designated`. A truck parking inside a rest area or services is folded into it; toilets,
+  showers, fuel and food inside a place's outline count as its facilities.
+- Truck spaces come from road operators' DATEX II tables when OSM has none: a table's site joins the
+  OSM place within 150 m of it (or that it lies in). NDW's current table (8 sites, CC0) is fetched
+  each run and its sites stay in even with no OSM place near. The two old tables in
+  `sources/truck-parkings-datex.json` add spaces only to a place OSM has, because a parking may
+  have gone since:
+  - **AWV 2021**: "Truck Parkings Vlaanderen" of Agentschap Wegen en Verkeer, version of 10 November
+    2021, from transportdata.be (dataset `truck-parkings-vlaanderen`), CC BY. Credit AWV wherever
+    these numbers are shown.
+  - **NDW 2016**: NDW's truck parking table of July 2016, the copy on the EU's access point
+    (data.europa.eu, dataset `etpa`). NDW publishes its open data under CC0. ⚠️ The EU portal itself
+    lists the European Commission's reuse notice for this copy; that NDW's own CC0 covers it is our
+    reading, not something either party has confirmed.
+  Regenerate that file only if a table changes: `node scripts/rest-parkings.mjs --extract
+  sources/truck-parkings-datex.json "AWV:2021=awv.xml" "NDW:2016=ndw-2016.xml"`.
+- Fewer than 300 places in NL or 150 in BE means a broken extract: the run fails and last week's
+  file stays.
+- The places are © OpenStreetMap contributors under the ODbL 1.0, and so is this file as a database
+  derived from it. Fix a wrong place in OpenStreetMap; the next run picks it up.
+
 ## `coverage-report.md`: what OpenStreetMap knows, before building on it
 
 Written by `.github/workflows/osm-coverage.yml` (by hand, or on a push that changes it), which runs

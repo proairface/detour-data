@@ -1,0 +1,70 @@
+# Weekly: writes rest-parkings.json (rest areas, services and truck parkings in the Netherlands and
+# Belgium, from Geofabrik's OpenStreetMap extracts, with truck spaces from NDW's and AWV's tables)
+# and commits it when it changed. When a download fails or a country gives implausibly few places,
+# the run fails and last week's file stays. Also runs on a push that changes the scripts, the old
+# tables or this file, committing to that branch, so a change can be tried before merge.
+name: Rest parkings
+
+on:
+  schedule:
+    - cron: "7 5 * * 1"
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/rest-parkings.mjs"
+      - "scripts/rest-parkings.sh"
+      - "sources/truck-parkings-datex.json"
+      - ".github/workflows/rest-parkings.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rest-parkings-${{ github.ref }}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Tests
+        run: node --test scripts/*.test.mjs
+      - name: Install osmium
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && osmium --version | head -1
+      # Same download as osm-coverage.yml: each attempt resumes where the last one stopped (`-C -`),
+      # because Geofabrik closed the connection mid-file once; the .md5 check catches a bad join.
+      - name: Download the Geofabrik extracts
+        run: |
+          mkdir -p /tmp/osm
+          ua="detour-data/1 (github.com/proairface/detour-data)"
+          for c in netherlands belgium; do
+            url="https://download.geofabrik.de/europe/$c-latest.osm.pbf"
+            curl -fsSL --retry 3 -A "$ua" -o "/tmp/osm/$c.md5" "$url.md5"
+            for attempt in 1 2 3 4 5 6; do
+              if curl -fsSL --retry 3 --retry-all-errors -C - -A "$ua" -o "/tmp/osm/$c.osm.pbf" "$url"; then break; fi
+              echo "attempt $attempt for $c stopped at $(stat -c %s "/tmp/osm/$c.osm.pbf" 2>/dev/null || echo 0) bytes"
+              [ "$attempt" = 6 ] && exit 1
+              sleep 20
+            done
+            echo "$(cut -d' ' -f1 "/tmp/osm/$c.md5")  /tmp/osm/$c.osm.pbf" | md5sum -c -
+          done
+      - name: Download NDW's truck parking table
+        run: curl -fsSL --retry 3 --retry-all-errors -A "detour-data/1 (github.com/proairface/detour-data)" -o /tmp/osm/ndw-truckparking.xml https://opendata.ndw.nu/Truckparking_Parking_Table.xml
+      - name: Cut out rest areas, services, truck parkings and facilities
+        run: |
+          scripts/rest-parkings.sh /tmp/osm/netherlands.osm.pbf /tmp/osm/nl.geojsonseq
+          scripts/rest-parkings.sh /tmp/osm/belgium.osm.pbf /tmp/osm/be.geojsonseq
+          wc -l /tmp/osm/*.geojsonseq
+      - name: Write rest-parkings.json
+        run: node scripts/rest-parkings.mjs rest-parkings.json NL=/tmp/osm/nl.geojsonseq BE=/tmp/osm/be.geojsonseq /tmp/osm/ndw-truckparking.xml | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit when changed
+        run: |
+          if git diff --quiet -- rest-parkings.json && git ls-files --error-unmatch rest-parkings.json >/dev/null 2>&1; then
+            echo "rest-parkings.json unchanged"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rest-parkings.json
+          git commit -m "Rest parkings: weekly update from OpenStreetMap, NDW and AWV"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
