@@ -1,8 +1,9 @@
 # Weekly: writes rest-parkings.json (rest areas, services and truck parkings in the Netherlands and
 # Belgium, from Geofabrik's OpenStreetMap extracts, with truck spaces from NDW's and AWV's tables)
 # and parking-garages.json (multi-storey and underground car parks with their maximum height, from
-# the same cut and the RDW's Open Data Parkeren) and emission-zones.json (low and zero emission zones
-# from the same extracts), and commits them when they changed. When a download fails or a country gives implausibly few places,
+# the same cut and the RDW's Open Data Parkeren), fuel-stations.json (fuel stations with their opening
+# hours, from the same cut) and emission-zones.json (low and zero emission zones from the same
+# extracts), and commits them when they changed. When a download fails or a country gives implausibly few places,
 # the run fails and last week's file stays. Also runs on a push that changes the scripts, the old
 # tables or this file, committing to that branch, so a change can be tried before merge.
 name: Rest parkings
@@ -17,6 +18,7 @@ on:
       - "scripts/rest-parkings.sh"
       - "scripts/parking-garages.mjs"
       - "scripts/emission-zones.mjs"
+      - "scripts/fuel-stations.mjs"
       - "scripts/emission-zones.sh"
       - "sources/truck-parkings-datex.json"
       - ".github/workflows/rest-parkings.yml"
@@ -76,6 +78,8 @@ jobs:
           ls -la /tmp/rdw
       - name: Write parking-garages.json
         run: node scripts/parking-garages.mjs parking-garages.json NL=/tmp/osm/nl.geojsonseq BE=/tmp/osm/be.geojsonseq /tmp/rdw | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Write fuel-stations.json
+        run: node scripts/fuel-stations.mjs fuel-stations.json NL=/tmp/osm/nl.geojsonseq BE=/tmp/osm/be.geojsonseq | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Write emission-zones.json
         run: |
           scripts/emission-zones.sh /tmp/osm/netherlands.osm.pbf /tmp/osm/lez-nl.geojsonseq
@@ -83,13 +87,13 @@ jobs:
           node scripts/emission-zones.mjs emission-zones.json NL=/tmp/osm/lez-nl.geojsonseq BE=/tmp/osm/lez-be.geojsonseq | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Commit when changed
         run: |
-          files="rest-parkings.json parking-garages.json emission-zones.json"
+          files="rest-parkings.json parking-garages.json fuel-stations.json emission-zones.json"
           if git diff --quiet -- $files && git ls-files --error-unmatch $files >/dev/null 2>&1; then
             echo "unchanged"; exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add $files
-          git commit -m "Rest parkings, garages and emission zones: weekly update from OpenStreetMap, NDW, AWV and the RDW"
+          git commit -m "Rest parkings, garages, fuel stations and emission zones: weekly update from OpenStreetMap, NDW, AWV and the RDW"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"

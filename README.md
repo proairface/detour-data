@@ -140,6 +140,21 @@ average moved since that day. It is never shown as the price at a station.
   stays.
 - Source: CBS, CC BY 4.0. National averages from fuel-card payments, not station prices.
 
+## `fuel-stations.json`: fuel stations and their opening hours
+
+Written by the same weekly run as `rest-parkings.json`, from the same osmium cut, with
+`scripts/fuel-stations.mjs`. Detour lists the stations along the route and says whether each is open
+when the van gets there.
+
+- Each station: `id` (`n`/`w`/`r` + OSM id), `country`, `lat`, `lon`, and when OSM has them `brand`
+  (or the operator), `name` (when it differs from the brand), `hours` (the raw `opening_hours`, at most
+  200 characters), `diesel`, `hgvDiesel`, `adblue`, `lpg`, `cng`, `hgv` (true or false only when OSM
+  says so), `unstaffed` (`automated=yes` or `self_service=only`).
+- Not `access=private/no` or `disused=yes`. A station mapped as a point and as an area is kept once:
+  the area, with the point's tags filling gaps.
+- Fewer than 2,500 stations in NL or 1,500 in BE means a broken extract: the run fails.
+- © OpenStreetMap contributors (ODbL 1.0). Opening hours are as mapped and can be out of date.
+
 ## `emission-zones.json`: low and zero emission zones
 
 Written by the same weekly run as `rest-parkings.json`, from the same Geofabrik extracts, with
