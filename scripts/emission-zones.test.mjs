@@ -27,6 +27,8 @@ test("build reads a GeoJSON text sequence per country", () => {
   assert.deepEqual(out.countries, ["NL", "BE"]);
   assert.deepEqual(out.zones.map((z) => z.id), ["w1", "w2"]);
   assert.equal(out.zones[0].rings.length, 2);
+  const twice = build([["NL", f(3)], ["DE", f(3)]]);
+  assert.deepEqual(twice.zones.map((z) => [z.id, z.country]), [["w3", "NL"]]);
 });
 
 test("a zone for mopeds only, or one that doesn't say it is a zone, is left out", () => {
@@ -38,4 +40,9 @@ test("a zone for mopeds only, or one that doesn't say it is a zone, is left out"
   assert.ok(f({ "hgv:conditional": "no @ (fuel=diesel AND emissions<euro_6)" }));
   assert.ok(f({ name: "Lage-emissiezone Gent" }));
   assert.ok(f({ name: "Zone de basses émissions Bruxelles" }));
+  // Germany: an "Umweltzone" with only access=green_sticker_germany (Berlin), or a bare name (Bonn).
+  const berlin = f({ name: "Umweltzone Berlin", access: "green_sticker_germany", note: "Sehr ungenau" });
+  assert.ok(berlin);
+  assert.deepEqual(berlin.tags, { name: "Umweltzone Berlin", access: "green_sticker_germany" });
+  assert.ok(f({ name: "Umweltzone Bonn", start_date: "2010-01-01" }));
 });

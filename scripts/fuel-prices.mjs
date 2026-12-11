@@ -1,8 +1,10 @@
 // Writes fuel-prices.json: the CBS's national average pump prices per day (table 80416ned, CC BY 4.0)
-// for Euro 95, diesel and LPG, over the last DAYS_KEPT days. Detour uses them to bring a driver's own,
+// for Euro 95, diesel and LPG, over the last DAYS_KEPT days, and under `countries` the weekly averages
+// for Belgium, Germany and Luxembourg from the European Commission's Weekly Oil Bulletin
+// (oil-bulletin.mjs). Detour uses them to bring a driver's own,
 // older fill price up to date (the price moved since), never as a price at a particular station.
 //
-//   node scripts/fuel-prices.mjs fuel-prices.json <dataProperties.json> <typedDataSet.json>...
+//   node scripts/fuel-prices.mjs fuel-prices.json [--bulletin <unzipped xlsx dir>] <dataProperties.json> <typedDataSet.json>...
 //
 // The two inputs are the table's own OData v3 answers (DataProperties, and TypedDataSet, possibly in
 // pages). The columns are found by their title, not by a fixed key, so a renamed key does not quietly
@@ -68,16 +70,40 @@ export function build(dataProperties, rows, today) {
   return out;
 }
 
+/**
+ * Adds the Weekly Oil Bulletin's series (oil-bulletin.mjs) under `countries`, next to the CBS's
+ * Dutch series at the top level, which older app versions read and keep reading unchanged.
+ */
+export function withCountries(file, bulletin) {
+  const countries = {};
+  for (const [c, series] of Object.entries(bulletin)) {
+    countries[c] = { source: "European Commission, Weekly Oil Bulletin", licence: "reuse with the source acknowledged", lookBackDays: 14, ...series };
+  }
+  return { ...file, countries };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [out, propsFile, ...dataFiles] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const at = args.indexOf("--bulletin");
+  const bulletinDir = at >= 0 ? args.splice(at, 2)[1] : null;
+  const [out, propsFile, ...dataFiles] = args;
   const props = JSON.parse(readFileSync(propsFile, "utf8"));
   const rows = dataFiles.flatMap((f) => {
     const j = JSON.parse(readFileSync(f, "utf8"));
     return j.value ?? j;
   });
-  const file = build(props, rows, new Date().toISOString().slice(0, 10));
-  writeFileSync(out, JSON.stringify(file) + "\n");
+  const today = new Date().toISOString().slice(0, 10);
+  let file = build(props, rows, today);
   const last = file.days.length - 1;
-  console.log(`${file.days.length} days, ${file.days[0]} to ${file.days[last]}: ` +
+  console.log(`NL (CBS): ${file.days.length} days, ${file.days[0]} to ${file.days[last]}: ` +
     SERIES.map((s) => `${s.name} ${file[s.name][last]}`).join(", "));
+  if (bulletinDir) {
+    const { readBulletinFiles } = await import("./oil-bulletin.mjs");
+    file = withCountries(file, readBulletinFiles(bulletinDir, today));
+    for (const [c, v] of Object.entries(file.countries)) {
+      const i = v.days.length - 1;
+      console.log(`${c} (Oil Bulletin): ${v.days.length} weeks, ${v.days[0]} to ${v.days[i]}: euro95 ${v.euro95[i]}, diesel ${v.diesel[i]}, lpg ${v.lpg[i]}`);
+    }
+  }
+  writeFileSync(out, JSON.stringify(file) + "\n");
 }

@@ -1,12 +1,12 @@
 // Run with `node --test scripts/*.test.mjs`. The Overpass answer below is written by hand from
-// Overpass's documented [out:json] format. The parser it pins was then run on a real answer, the
+// Overpass's documented [out:json] format; since December 2026 the weekly run reads osmium's OPL
+// instead, which fromOpl turns into the same shape. The parser it pins was then run on a real answer, the
 // first workflow run (5 December 2026, overpass-api.de): 3984 elements gave 2628 cameras, 256 of
 // them section controls (214 with an end, 199 with a speed), 1650 with a speed and 771 with a
-// direction (degrees, or "both"). Each run keeps Overpass's own answer as the `overpass-answer`
-// artifact, for a fixture cut from a real answer.
+// direction (degrees, or "both"). (Overpass is no longer asked.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { overpassQuery, parseOverpass, speedKmh } from "./speed-cameras.mjs";
+import { FILTERS, fromOpl, parseOverpass, speedKmh } from "./speed-cameras.mjs";
 
 const ANSWER = {
   version: 0.6,
@@ -49,9 +49,28 @@ test("an Overpass answer: fixed cameras, a relation's speed, a section control r
   assert.deepEqual(parseOverpass({ remark: "runtime error" }), []);
 });
 
-test("the query covers both countries, cameras and enforcement relations", () => {
-  const q = overpassQuery();
-  assert.match(q, /area\["ISO3166-1"="NL"\]\["admin_level"="2"\]->\.a0;area\["ISO3166-1"="BE"\]/);
-  assert.match(q, /node\["highway"="speed_camera"\]\(area\.a0\);node\["highway"="speed_camera"\]\(area\.a1\);/);
-  assert.match(q, /\.r out geom;$/);
+test("osmium's OPL reads into the same answer: tags, escapes, members with their positions", () => {
+  const opl = [
+    "n1 v3 dV c5 t2026-01-01T00:00:00Z i1 uA Thighway=speed_camera,maxspeed=50,direction=90 x4.8901234 y52.3601234",
+    "n2 v1 dV c5 t2026-01-01T00:00:00Z i1 uA Thighway=speed_camera x4.9 y52.37",
+    "n3 v1 dV c5 t2026-01-01T00:00:00Z i1 uA Thighway=speed_camera,maxspeed=NL:urban,name=A%20%B x4.91 y52.38",
+    "n4 v1 dV c5 t2026-01-01T00:00:00Z i1 uA Thighway=speed_camera x4.92 y52.39",
+    "n40 v1 dV c5 t2026-01-01T00:00:00Z i1 uA Thighway=traffic_signals x4.921 y52.391",
+    "n41 v1 dV c5 t2026-01-01T00:00:00Z i1 uA T x4.99 y52.45",
+    "n99 v1 dV c5 t2026-01-01T00:00:00Z i1 uA T x4.899 y52.369",
+    "r10 v1 dV c5 t2026-01-01T00:00:00Z i1 uA Ttype=enforcement,enforcement=maxspeed,maxspeed=70 Mn2@device,n99@from",
+    "r11 v1 dV c5 t2026-01-01T00:00:00Z i1 uA Ttype=enforcement,enforcement=average_speed,maxspeed=100 Mn4@device,n40@from,n41@to,w7@",
+    "r12 v1 dV c5 t2026-01-01T00:00:00Z i1 uA Ttype=enforcement,enforcement=average_speed M",
+    "n5 broken",
+    "",
+  ].join("\n");
+  const answer = fromOpl(opl);
+  assert.equal(answer.elements.find((e) => e.id === 3).tags.name, "A B");
+  assert.equal(answer.elements.some((e) => e.id === 40 && e.type === "node"), false);
+  assert.deepEqual(parseOverpass(answer), parseOverpass(ANSWER));
+  assert.deepEqual(fromOpl("garbage\nx1 y2"), { elements: [] });
+});
+
+test("the cut keeps camera nodes and enforcement relations", () => {
+  assert.deepEqual(FILTERS, ["n/highway=speed_camera", "r/type=enforcement"]);
 });

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Downloads the OpenStreetMap data for the Netherlands and Belgium into <directory> as
-# netherlands.osm.pbf and belgium.osm.pbf, trying four sources in turn until one works:
+# Downloads the OpenStreetMap data for each country named (default: netherlands belgium) into
+# <directory> as <country>.osm.pbf, trying three sources in turn until one works:
 #
 # 1. Geofabrik's country extracts (download.geofabrik.de, daily). Geofabrik closed the connection
 #    mid-file on the first run (curl error 18), refused every connection from the runners for a
@@ -11,35 +11,38 @@
 #    11 December 2026. Its borders reach a little further than Geofabrik's.
 # 3. BBBike's country extracts (data.bbbike.org/osm/pbf/region/europe/<country>.osm.pbf, with
 #    .md5), updated weekly.
-# 4. The Overpass API (overpass-api.de, then overpass.private.coffee): not a whole country, only the
-#    objects the cut scripts read (scripts/overpass-query.mjs builds the query from their FILTERS),
-#    saved as a small .osm.pbf. A busy Overpass server answers HTTP 200 with an error inside, so the
-#    answer is refused unless it is a complete OSM document without a <remark>.
+#
+# The Overpass API was a fourth source until 11 December 2026, asked box by box for only the objects
+# the cut scripts read. Tried from a GitHub runner that day it got 10 of the Netherlands' 44 boxes in
+# 32 minutes (overpass-api.de answered 502 and 504, overpass.private.coffee had no database at all),
+# so a whole run would have taken hours and Germany has 71 boxes: it was removed.
 #
 # The three extracts are checked against the .md5 next to them. Each request is retried with growing
 # waits (30 s up to 3 min) until that source has used its patience (OSM_PATIENCE_SECONDS, default
 # 600, per source and country); curl resumes a dropped file where it stopped. A source that gave up
-# on the first country is not tried again for the second. Whatever the source, osmium reads every
+# on one country is not tried again for the next, also when the next is a separate call with the same
+# <directory> (the workflow downloads, cuts and deletes one country at a time to save disk). Whatever the source, osmium reads every
 # file to the end before it counts (a cut-off file fails there), and the run log and step summary
 # name the source used.
 #
-# OSM_SOURCES picks and orders the sources (default "geofabrik osmfr bbbike overpass"), so one can be
-# tried on its own by hand. GEOFABRIK_BASE_URL, OSMFR_BASE_URL, BBBIKE_BASE_URL and OVERPASS_URLS
-# point elsewhere for tests.
-# Usage: scripts/osm-download.sh <directory>
+# OSM_SOURCES picks and orders the sources (default "geofabrik osmfr bbbike"), so one can be tried on
+# its own by hand. GEOFABRIK_BASE_URL, OSMFR_BASE_URL and BBBIKE_BASE_URL point elsewhere for tests.
+# Usage: scripts/osm-download.sh <directory> [country...]
 set -euo pipefail
-dir="${1:?usage: osm-download.sh <directory>}"
+dir="${1:?usage: osm-download.sh <directory> [country...]}"
+shift
+countries="${*:-netherlands belgium}"
 here="$(cd "$(dirname "$0")" && pwd)"
-sources="${OSM_SOURCES:-geofabrik osmfr bbbike overpass}"
+sources="${OSM_SOURCES:-geofabrik osmfr bbbike}"
 patience="${OSM_PATIENCE_SECONDS:-600}"
 geofabrik="${GEOFABRIK_BASE_URL:-https://download.geofabrik.de/europe}"
 osmfr="${OSMFR_BASE_URL:-https://download.openstreetmap.fr/extracts/europe}"
 bbbike="${BBBIKE_BASE_URL:-https://data.bbbike.org/osm/pbf/region/europe}"
-overpass="${OVERPASS_URLS:-https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter}"
 ua="detour-data/1 (github.com/proairface/detour-data)"
 mkdir -p "$dir"
 deadline=0
-down=" "
+# Sources that gave up, kept in the directory so a run that calls this once per country skips them too.
+down="$(cat "$dir/.sources-down" 2>/dev/null || echo " ")"
 
 # fetch <url> <file> [curl options]: retries until the current source's deadline.
 fetch() {
@@ -80,33 +83,9 @@ from_extract() {
   return 1
 }
 
-from_overpass() {
-  local c="$1" out="$2" code server xml="$dir/$1.overpass.osm" query="$dir/$1.overpass.txt"
-  case "$c" in netherlands) code=NL ;; belgium) code=BE ;; *) echo "no Overpass query for $c" >&2; return 1 ;; esac
-  node "$here/overpass-query.mjs" "$code" > "$query" || return 1
-  for server in $overpass; do
-    while true; do
-      rm -f "$xml"
-      if fetch "$server" "$xml" --max-time 1800 --data-urlencode "data@$query"; then
-        if head -c 200 "$xml" | grep -q '<osm' && tail -c 100 "$xml" | grep -q '</osm>' && ! grep -q '<remark>' "$xml"; then
-          osmium cat --overwrite -o "$out" "$xml" || return 1
-          rm -f "$xml"
-          return 0
-        fi
-        echo "$server answered, but not with a complete OSM document: $(grep -o '<remark>.*' "$xml" | head -c 300; grep -o 'Error</strong>.*' "$xml" | head -c 300)" >&2
-        if (( $(date +%s) + 60 > deadline )); then break; fi
-        sleep 60
-        continue
-      fi
-      break
-    done
-  done
-  return 1
-}
-
 summary() { echo "$1"; if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "- $1" >> "$GITHUB_STEP_SUMMARY"; fi; }
 
-for c in netherlands belgium; do
+for c in $countries; do
   out="$dir/$c.osm.pbf"
   done_with=""
   for s in $sources; do
@@ -118,7 +97,6 @@ for c in netherlands belgium; do
       geofabrik) from_extract "$c" "$out" "$geofabrik/$c-latest.osm.pbf" "$geofabrik/$c-latest.osm.pbf.md5" Geofabrik && done_with="$s" ;;
       osmfr) from_extract "$c" "$out" "$osmfr/$c.osm.pbf" "$osmfr/$c.osm.pbf.md5" openstreetmap.fr && done_with="$s" ;;
       bbbike) from_extract "$c" "$out" "$bbbike/$c.osm.pbf" "$bbbike/$c.osm.pbf.md5" BBBike && done_with="$s" ;;
-      overpass) from_overpass "$c" "$out" && done_with="$s" ;;
       *) echo "unknown source: $s" >&2; exit 2 ;;
     esac
     if [ -n "$done_with" ]; then
@@ -131,6 +109,7 @@ for c in netherlands belgium; do
     fi
     down="$down$s "
   done
+  echo "$down" > "$dir/.sources-down"
   if [ -z "$done_with" ]; then
     summary "$c: no source worked (tried: $sources)"
     exit 1

@@ -1,5 +1,5 @@
 // Writes parking-garages.json: car parks with a roof (multi-storey and underground) in the
-// Netherlands and Belgium with their maximum vehicle height where known, so a van driver can see
+// Netherlands, Belgium, Germany and Luxembourg with their maximum vehicle height where known, so a van driver can see
 // which garage near a stop the van fits in. Places from OpenStreetMap (the same osmium cut as
 // rest-parkings.json, which keeps every amenity=parking), heights from OSM's `maxheight` and from
 // the RDW's Open Data Parkeren (CC0: the municipalities' own register). Where both give a height
@@ -14,7 +14,7 @@ import { createReadStream, existsSync, readFileSync, writeFileSync } from "node:
 import { createInterface } from "node:readline";
 import { centreOf, distanceTo, metersBetween, outerRings } from "./rest-parkings.mjs";
 
-export const MIN_GARAGES = { NL: 500, BE: 150 };
+export const MIN_GARAGES = { NL: 500, BE: 150, DE: 1500, LU: 50 };
 /** An RDW garage joins an OSM garage within this distance of its outline. */
 export const MATCH_METERS = 150;
 /** Heights outside this range are typing errors or placeholders (the RDW has many "1.00 m"). */
@@ -197,7 +197,7 @@ async function main(argv) {
   const previous = existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : null;
   if (previous && JSON.stringify(previous.places) === JSON.stringify(places)) { console.log("No change since the last file."); return; }
   const file = {
-    about: "Multi-storey and underground car parks in the Netherlands and Belgium with their maximum vehicle height where known. Places: © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). Heights where heightFrom is RDW: RDW Open Data Parkeren (CC0).",
+    about: "Multi-storey and underground car parks in the Netherlands, Belgium, Germany and Luxembourg with their maximum vehicle height where known. Places: © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). Heights where heightFrom is RDW: RDW Open Data Parkeren (CC0).",
     countries,
     places,
   };

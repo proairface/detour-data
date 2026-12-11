@@ -1,6 +1,7 @@
 # Weekly: writes fuel-prices.json (the CBS's national average pump prices per day, table 80416ned,
-# CC BY 4.0) and commits it when it changed. When the CBS gives no usable answer the run fails and
-# last week's file stays as it is. Also runs on a push that changes the script or this file,
+# CC BY 4.0, and the Weekly Oil Bulletin's weekly averages for Belgium, Germany and Luxembourg) and
+# commits it when it changed. When either gives no usable answer the run fails and last week's file
+# stays as it is. Also runs on a push that changes the script or this file,
 # committing to that branch, so a change can be tried before merge.
 name: Fuel prices
 
@@ -11,6 +12,7 @@ on:
   push:
     paths:
       - "scripts/fuel-prices.mjs"
+      - "scripts/oil-bulletin.mjs"
       - ".github/workflows/fuel-prices.yml"
 
 permissions:
@@ -19,14 +21,25 @@ permissions:
 concurrency:
   group: fuel-prices-${{ github.ref }}
 
+# bash with pipefail: a step's script piped into `tee` used to pass even when the script failed
+# (fuel-stations.mjs crashed on 11 December 2026 and the run still committed), which also hid
+# every "too few, keep last week's file" check behind a tee.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   update:
+    # A failed weekly run keeps last week's file and does not fail the run, so it sends no mail:
+    # freshness.yml fails (and mails) once a file is really too old. A run started by hand or by a
+    # push still fails as usual.
+    continue-on-error: ${{ github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Tests
-        run: node --test scripts/fuel-prices.test.mjs
+        run: node --test scripts/fuel-prices.test.mjs scripts/oil-bulletin.test.mjs
       - name: Download table 80416ned from the CBS
         run: |
           set -euo pipefail
@@ -45,8 +58,15 @@ jobs:
           echo "pages: $n"
           node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/cbs/properties.json","utf8"));for(const p of j.value)console.log(p.Type,p.Key,"|",p.Title)'
           node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify(j.value.slice(-3)))' "/tmp/cbs/data-$n.json"
+      # Belgium, Germany and Luxembourg: the European Commission's prices history (about 5 MB), whose
+      # address has stayed the same since at least 2024 (scripts/oil-bulletin.mjs).
+      - name: Download the Weekly Oil Bulletin
+        run: |
+          curl -fsSL --retry 4 --retry-delay 10 --retry-all-errors -A "detour-data/1 (github.com/proairface/detour-data)" -o /tmp/wob.xlsx \
+            "https://energy.ec.europa.eu/document/download/906e60ca-8b6a-44e7-8589-652854d2fd3f_en?filename=Weekly_Oil_Bulletin_Prices_History_maticni_4web.xlsx"
+          mkdir -p /tmp/wob && unzip -q -o /tmp/wob.xlsx -d /tmp/wob
       - name: Write fuel-prices.json
-        run: node scripts/fuel-prices.mjs fuel-prices.json /tmp/cbs/properties.json /tmp/cbs/data-*.json
+        run: node scripts/fuel-prices.mjs fuel-prices.json --bulletin /tmp/wob /tmp/cbs/properties.json /tmp/cbs/data-*.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Commit when changed
         run: |
           if git diff --quiet -- fuel-prices.json && git ls-files --error-unmatch fuel-prices.json >/dev/null 2>&1; then
@@ -55,8 +75,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add fuel-prices.json
-          git commit -m "Fuel prices: weekly update from the CBS"
-          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git commit -m "Fuel prices: weekly update from the CBS and the Weekly Oil Bulletin"
           # Another workflow may have committed its own files to this branch meanwhile: take those
           # first (they never touch these files), then push.
           for i in 1 2 3 4 5; do

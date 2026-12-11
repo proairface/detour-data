@@ -1,0 +1,34 @@
+# Daily: fails (and so mails) when a weekly data file has not been rebuilt for too long, which is two
+# failed weekly runs in a row. The weekly workflows themselves no longer fail on their schedule: one
+# bad week keeps last week's file and is only worth a look in the Actions tab. See
+# scripts/freshness.mjs for what counts as rebuilt.
+name: Freshness
+
+on:
+  schedule:
+    - cron: "33 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+# bash with pipefail: a step's script piped into `tee` used to pass even when the script failed
+# (fuel-stations.mjs crashed on 11 December 2026 and the run still committed), which also hid
+# every "too few, keep last week's file" check behind a tee.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Tests
+        run: node --test scripts/freshness.test.mjs
+      - name: Check the data files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/freshness.mjs | tee -a "$GITHUB_STEP_SUMMARY"

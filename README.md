@@ -25,18 +25,23 @@ Committing a change here is the whole publish step; no app release is needed for
 
 ## `speed-cameras.json`: fixed speed cameras and section controls
 
-Written weekly (Monday 03:41 UTC) by `.github/workflows/speed-cameras.yml`, which runs
-`scripts/speed-cameras.mjs`: every `highway=speed_camera` node and `type=enforcement` relation in
-the Netherlands and Belgium, from OpenStreetMap through the Overpass API. Detour (app and web)
-fetches the file and finds cameras along a route itself, so nothing asks Overpass while a driver is
-on the road; Overpass was not reachable at run time from Cloudflare's Workers, which is why.
+Written weekly (Monday 05:07 UTC) by `.github/workflows/rest-parkings.yml`, from the same country
+extracts as the rest stops: `scripts/speed-cameras.sh` cuts out every `highway=speed_camera` node
+and `type=enforcement` relation in the Netherlands and Belgium (clipped to `boundaries/`, as OPL),
+and `scripts/speed-cameras.mjs` writes the file. Detour (app and web) fetches the file and finds
+cameras along a route itself, so nothing asks a server while a driver is on the road.
+
+Until 11 December 2026 a workflow of its own asked the Overpass API for this, which failed on every
+server for days in a row. Read from the extract instead, the Netherlands gave 921 cameras (81
+section controls) against 920 (80) in the last file from Overpass: the same cameras, plus one.
+Germany and Luxembourg are left out on purpose: in Germany a driver may not use a device that warns
+of speed cameras (StVO § 23 (1c)).
 
 - Each camera: `id` (`n` + OSM node id, or `r` + relation id for a section control), `lat`,
   `lon`, `kind` (`FIXED` or `SECTION`), and when OpenStreetMap has them `maxspeed` (km/h),
   `direction` (as tagged) and, for a section control, `end` (`[lat, lon]` of its `to` member).
-- When no Overpass server gives a usable answer, or one gives fewer than 50 cameras, the run fails
-  and last week's file stays. Each run keeps Overpass's own answer as the `overpass-answer`
-  artifact for 30 days.
+- With fewer than 50 cameras the run fails and last week's file stays. `osmDataOf` is the day the
+  extract was read.
 - The data is © OpenStreetMap contributors under the ODbL 1.0, and so is this file as a database
   derived from it. Detour shows "© OpenStreetMap contributors" wherever it uses it.
 - Don't edit the file by hand: fix a wrong camera in OpenStreetMap, and the next run picks it up.
@@ -71,8 +76,8 @@ plans one.
 
 ## `rest-parkings.json`: rest areas, services and truck parkings
 
-Written weekly (Monday 05:07 UTC) by `.github/workflows/rest-parkings.yml`, which cuts Geofabrik's
-Dutch and Belgian OpenStreetMap extracts with `scripts/rest-parkings.sh` and runs
+Written weekly (Monday 05:07 UTC) by `.github/workflows/rest-parkings.yml`, which cuts the Dutch,
+Belgian, German and Luxembourg OpenStreetMap extracts with `scripts/rest-parkings.sh` and runs
 `scripts/rest-parkings.mjs`. Detour (app and web) finds the places along a route itself and lists
 the ones ahead.
 
@@ -125,7 +130,7 @@ the van's height.
 - Places © OpenStreetMap contributors (ODbL 1.0); RDW heights CC0. The sign at the entrance always
   counts.
 
-## `fuel-prices.json`: the CBS's average pump prices per day
+## `fuel-prices.json`: average pump prices (CBS daily, Weekly Oil Bulletin weekly)
 
 Written weekly by `.github/workflows/fuel-prices.yml` with `scripts/fuel-prices.mjs`, from CBS table
 80416ned ("Pompprijzen motorbrandstoffen"), downloaded on GitHub's runners through the CBS's OData
@@ -139,6 +144,15 @@ average moved since that day. It is never shown as the price at a station.
 - A newest day older than 21 days means the CBS feed stopped: the run fails and last week's file
   stays.
 - Source: CBS, CC BY 4.0. National averages from fuel-card payments, not station prices.
+- `countries`: Belgium, Germany and Luxembourg (`BE`, `DE`, `LU`), each with its own `days` (one a
+  week, the Monday, about the last 58), `euro95`, `diesel` and `lpg`, from the European Commission's
+  Weekly Oil Bulletin (prices history, sheet "Prices with taxes": the national average with all
+  taxes, in euro per 1000 litres, here per litre), read by `scripts/oil-bulletin.mjs`. Each has
+  `lookBackDays: 14`, how far an app may reach back for a price, since a week can be missing.
+  Columns are found by their code (`BE_price_with_tax_euro95`); a newest week older than 28 days
+  fails the run. The Commission allows reuse with the source acknowledged; Detour names it.
+  Belgium's official maximum prices (FOD Economie) were looked at too, but no machine-readable
+  copy from the FOD itself was found.
 
 ## `fuel-stations.json`: fuel stations and their opening hours
 
@@ -164,14 +178,20 @@ the route lies inside a zone and names it; it does not decide whether the van ma
 - Each zone: `id` (`w`/`r` + OSM id), `country`, `name`, `tags` (the name, `website`, and the
   `low_emission_zone*`, `zone:*`, `motor_vehicle*`, `hgv*` and `goods*` tags as mapped), and
   `rings`, the outer outlines simplified to about 15 m, `[lon, lat]`.
-- Only `boundary=low_emission_zone` mapped as an area. Holes are left out.
+- Only `boundary=low_emission_zone` mapped as an area. Holes are left out. A zone is kept when it
+  carries a rule tag (including Germany's `access=green_sticker_germany`), a website, or a name that
+  says it is one ("Milieuzone", "Lage-emissiezone", "basses émissions", "Umweltzone", ...). Before
+  "Umweltzone" was added, the first four-country run (11 December 2026) kept 3 German zones; Berlin,
+  Köln, Bonn and Overath were among the ones dropped.
 - © OpenStreetMap contributors (ODbL 1.0). The signs at the zone and the city's own page always
   count: rules differ per city and per vehicle, and change.
 
 ## Where the OpenStreetMap data comes from
 
-Both OSM runs download through `scripts/osm-download.sh`, which tries four sources in turn per
-country and names the one it used in the run's summary:
+Both OSM runs download through `scripts/osm-download.sh`, which tries three sources in turn per
+country and names the one it used in the run's summary. The weekly run does the Netherlands,
+Belgium, Germany and Luxembourg one at a time, deleting each extract once it is cut (Germany alone is
+4 to 6 GB):
 
 1. Geofabrik's country extracts (daily), checked against Geofabrik's `.md5`.
 2. OpenStreetMap France's country extracts (`download.openstreetmap.fr/extracts/europe/`), checked
@@ -182,13 +202,46 @@ country and names the one it used in the run's summary:
    place).
 3. BBBike's country extracts (`data.bbbike.org/osm/pbf/region/europe/`, weekly), checked against
    their `.md5`. BBBike runs on donations.
-4. The Overpass API (`overpass-api.de`, then `overpass.private.coffee`): only the objects the cut
-   scripts read, asked with the query `scripts/overpass-query.mjs` builds from their `FILTERS`.
+
+The Overpass API was a fourth source until 11 December 2026, asked box by box (half a degree) for
+only the objects the cut scripts read. From a GitHub runner that day it got 10 of the Netherlands'
+44 boxes in 32 minutes, with 32 failed requests: `overpass-api.de` answered 502 and 504, and
+`overpass.private.coffee` answered every query with a missing database. A whole weekly run would
+have taken hours (Germany needs 71 boxes), so it was removed.
 
 Every source gets ten minutes of retries per country, and osmium reads each file to the end before
 anything counts it. The plausibility counts in the scripts still fail a run whose data looks thin,
 whichever source it came from. A run by hand can pick the sources (input `sources`, for example
 `bbbike` to try only that one).
+
+### The same borders whatever the source
+
+Every cut is clipped to `boundaries/<country>.geojson` (`scripts/osm-cut.sh`, osmium's "smart"
+strategy: a way or area with any part inside stays whole). Each boundary is the part of the country
+that both openstreetmap.fr's and BBBike's own extract polygons cover (`scripts/make-boundaries.py`),
+which follows the real border to within a few hundred metres. Measured on the Netherlands on
+11 December 2026: openstreetmap.fr's extract gave 4038 fuel stations and BBBike's 4037 after the clip,
+against 4037 in that day's file from Geofabrik (unclipped, the coverage counts had been 4296 for
+openstreetmap.fr against 4061 for Geofabrik), and both gave 924 rest places, 1294 garages and 921 speed
+cameras. Where two countries' boundaries overlap at a border, a fuel station or zone is kept once,
+under the first country.
+
+⚠️ Geofabrik's own polygon could not be fetched from the session that made the boundaries; that its
+extracts cover them is read from the counts above matching Geofabrik's, not checked line by line.
+
+### When a run fails
+
+A weekly workflow that fails on its schedule does not fail its run, so one bad week sends no mail
+and last week's file stays. `.github/workflows/freshness.yml` checks every day that each file was
+rebuilt within 16 days (`scripts/freshness.mjs`: the newest run on main whose "Commit when changed"
+step succeeded) and fails, which does send a mail, once two weekly runs in a row have failed. A run
+started by hand or by a push still fails as before.
+
+Every step runs in bash with `pipefail` (`defaults.run.shell: bash` in each workflow). Before that,
+a script piped into `tee` passed even when it failed: on 11 December 2026 `fuel-stations.mjs` ran out
+of string space on Germany's cut, and the run committed the other files with last week's
+`fuel-stations.json` unchanged and green. The same hid the "too few, keep last week's file" checks.
+`fuel-stations.mjs` now reads its input line by line, keeping only the fuel stations.
 
 ## `coverage-report.md`: what OpenStreetMap knows, before building on it
 
@@ -199,5 +252,5 @@ garages (heights) and loading spots, with the share of each that carries the tag
 It is a measurement for Detour's plan for fuel stations and parking, not a data file the app reads.
 
 - It reads country extracts instead of asking Overpass, which failed most requests on the day this
-  was first measured. Overpass is only the last fallback (below).
+  was first measured (and again from a runner on 11 December 2026, see above).
 - Data © OpenStreetMap contributors, ODbL 1.0.

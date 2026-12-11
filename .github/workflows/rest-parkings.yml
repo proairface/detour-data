@@ -1,9 +1,10 @@
-# Weekly: writes rest-parkings.json (rest areas, services and truck parkings in the Netherlands and
-# Belgium, from Geofabrik's OpenStreetMap extracts, with truck spaces from NDW's and AWV's tables)
+# Weekly: writes rest-parkings.json (rest areas, services and truck parkings in the Netherlands,
+# Belgium, Germany and Luxembourg, from OpenStreetMap country extracts, with truck spaces from NDW's and AWV's tables)
 # and parking-garages.json (multi-storey and underground car parks with their maximum height, from
 # the same cut and the RDW's Open Data Parkeren), fuel-stations.json (fuel stations with their opening
 # hours, from the same cut) and emission-zones.json (low and zero emission zones from the same
-# extracts), and commits them when they changed. When a download fails or a country gives implausibly few places,
+# extracts) and speed-cameras.json (fixed cameras and section controls in the Netherlands and Belgium,
+# from the same extracts), and commits them when they changed. When a download fails or a country gives implausibly few places,
 # the run fails and last week's file stays. Also runs on a push that changes the scripts, the old
 # tables or this file, committing to that branch, so a change can be tried before merge.
 name: Rest parkings
@@ -15,17 +16,20 @@ on:
     inputs:
       sources:
         description: OSM sources to try, in order (scripts/osm-download.sh)
-        default: geofabrik osmfr bbbike overpass
+        default: geofabrik osmfr bbbike
   push:
     paths:
       - "scripts/rest-parkings.mjs"
       - "scripts/rest-parkings.sh"
       - "scripts/osm-download.sh"
-      - "scripts/overpass-query.mjs"
       - "scripts/parking-garages.mjs"
       - "scripts/emission-zones.mjs"
       - "scripts/fuel-stations.mjs"
+      - "scripts/speed-cameras.mjs"
+      - "scripts/speed-cameras.sh"
       - "scripts/emission-zones.sh"
+      - "scripts/osm-cut.sh"
+      - "boundaries/**"
       - "sources/truck-parkings-datex.json"
       - ".github/workflows/rest-parkings.yml"
 
@@ -35,32 +39,51 @@ permissions:
 concurrency:
   group: rest-parkings-${{ github.ref }}
 
+# bash with pipefail: a step's script piped into `tee` used to pass even when the script failed
+# (fuel-stations.mjs crashed on 11 December 2026 and the run still committed), which also hid
+# every "too few, keep last week's file" check behind a tee.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   update:
+    # A failed weekly run keeps last week's file and does not fail the run, so it sends no mail:
+    # freshness.yml fails (and mails) once a file is really too old. A run started by hand or by a
+    # push still fails as usual.
+    continue-on-error: ${{ github.event_name == 'schedule' }}
     # Pinned: ubuntu-26.04 (ubuntu-latest from December 2026) has no osmium-tool package.
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Tests
         run: node --test scripts/*.test.mjs
       - name: Install osmium
         run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && osmium --version | head -1
-      # Geofabrik, then openstreetmap.fr, BBBike and Overpass: see scripts/osm-download.sh.
-      - name: Download the OpenStreetMap data
-        timeout-minutes: 80
+      # Geofabrik, then openstreetmap.fr and BBBike: see scripts/osm-download.sh. One country
+      # at a time, deleted once cut: Germany alone is 4 to 6 GB, and a runner has about 14 GB free.
+      # Each cut is clipped to boundaries/<country>.geojson (scripts/osm-cut.sh).
+      - name: Download and cut the OpenStreetMap data
+        timeout-minutes: 150
         env:
-          OSM_SOURCES: ${{ inputs.sources || 'geofabrik osmfr bbbike overpass' }}
-        run: scripts/osm-download.sh /tmp/osm
+          OSM_SOURCES: ${{ inputs.sources || 'geofabrik osmfr bbbike' }}
+        run: |
+          for pair in netherlands:nl belgium:be germany:de luxembourg:lu; do
+            c="${pair%%:*}"; k="${pair##*:}"
+            scripts/osm-download.sh /tmp/osm "$c"
+            scripts/rest-parkings.sh "/tmp/osm/$c.osm.pbf" "/tmp/osm/$k.geojsonseq"
+            scripts/emission-zones.sh "/tmp/osm/$c.osm.pbf" "/tmp/osm/lez-$k.geojsonseq"
+            # Speed cameras for the Netherlands and Belgium only: see scripts/speed-cameras.mjs.
+            case "$k" in nl|be) scripts/speed-cameras.sh "/tmp/osm/$c.osm.pbf" "/tmp/osm/cam-$k.opl" ;; esac
+            rm "/tmp/osm/$c.osm.pbf"
+          done
+          wc -l /tmp/osm/*.geojsonseq
+          df -h /tmp | tail -1
       - name: Download NDW's truck parking table
         run: curl -fsSL --retry 3 --retry-all-errors -A "detour-data/1 (github.com/proairface/detour-data)" -o /tmp/osm/ndw-truckparking.xml https://opendata.ndw.nu/Truckparking_Parking_Table.xml
-      - name: Cut out rest areas, services, truck parkings and facilities
-        run: |
-          scripts/rest-parkings.sh /tmp/osm/netherlands.osm.pbf /tmp/osm/nl.geojsonseq
-          scripts/rest-parkings.sh /tmp/osm/belgium.osm.pbf /tmp/osm/be.geojsonseq
-          wc -l /tmp/osm/*.geojsonseq
       - name: Write rest-parkings.json
-        run: node scripts/rest-parkings.mjs rest-parkings.json NL=/tmp/osm/nl.geojsonseq BE=/tmp/osm/be.geojsonseq /tmp/osm/ndw-truckparking.xml | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node scripts/rest-parkings.mjs rest-parkings.json NL=/tmp/osm/nl.geojsonseq BE=/tmp/osm/be.geojsonseq DE=/tmp/osm/de.geojsonseq LU=/tmp/osm/lu.geojsonseq /tmp/osm/ndw-truckparking.xml | tee -a "$GITHUB_STEP_SUMMARY"
       # The RDW's Socrata API, one table per file; $limit above the table sizes (about 25,000 rows).
       - name: Download the RDW's parking tables
         run: |
@@ -73,25 +96,23 @@ jobs:
           get names.json adw6-9hsg
           ls -la /tmp/rdw
       - name: Write parking-garages.json
-        run: node scripts/parking-garages.mjs parking-garages.json NL=/tmp/osm/nl.geojsonseq BE=/tmp/osm/be.geojsonseq /tmp/rdw | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node scripts/parking-garages.mjs parking-garages.json NL=/tmp/osm/nl.geojsonseq BE=/tmp/osm/be.geojsonseq DE=/tmp/osm/de.geojsonseq LU=/tmp/osm/lu.geojsonseq /tmp/rdw | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Write fuel-stations.json
-        run: node scripts/fuel-stations.mjs fuel-stations.json NL=/tmp/osm/nl.geojsonseq BE=/tmp/osm/be.geojsonseq | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node scripts/fuel-stations.mjs fuel-stations.json NL=/tmp/osm/nl.geojsonseq BE=/tmp/osm/be.geojsonseq DE=/tmp/osm/de.geojsonseq LU=/tmp/osm/lu.geojsonseq | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Write emission-zones.json
-        run: |
-          scripts/emission-zones.sh /tmp/osm/netherlands.osm.pbf /tmp/osm/lez-nl.geojsonseq
-          scripts/emission-zones.sh /tmp/osm/belgium.osm.pbf /tmp/osm/lez-be.geojsonseq
-          node scripts/emission-zones.mjs emission-zones.json NL=/tmp/osm/lez-nl.geojsonseq BE=/tmp/osm/lez-be.geojsonseq | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node scripts/emission-zones.mjs emission-zones.json NL=/tmp/osm/lez-nl.geojsonseq BE=/tmp/osm/lez-be.geojsonseq DE=/tmp/osm/lez-de.geojsonseq LU=/tmp/osm/lez-lu.geojsonseq | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Write speed-cameras.json
+        run: node scripts/speed-cameras.mjs speed-cameras.json NL=/tmp/osm/cam-nl.opl BE=/tmp/osm/cam-be.opl | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Commit when changed
         run: |
-          files="rest-parkings.json parking-garages.json fuel-stations.json emission-zones.json"
+          files="rest-parkings.json parking-garages.json fuel-stations.json emission-zones.json speed-cameras.json"
           if git diff --quiet -- $files && git ls-files --error-unmatch $files >/dev/null 2>&1; then
             echo "unchanged"; exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add $files
-          git commit -m "Rest parkings, garages, fuel stations and emission zones: weekly update from OpenStreetMap, NDW, AWV and the RDW"
-          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git commit -m "Rest parkings, garages, fuel stations, emission zones and speed cameras: weekly update from OpenStreetMap, NDW, AWV and the RDW"
           # Another workflow may have committed its own files to this branch meanwhile: take those
           # first (they never touch these files), then push.
           for i in 1 2 3 4 5; do
