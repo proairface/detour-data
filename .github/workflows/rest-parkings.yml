@@ -12,11 +12,16 @@ on:
   schedule:
     - cron: "7 5 * * 1"
   workflow_dispatch:
+    inputs:
+      sources:
+        description: OSM sources to try, in order (scripts/osm-download.sh)
+        default: geofabrik osmfr bbbike overpass
   push:
     paths:
       - "scripts/rest-parkings.mjs"
       - "scripts/rest-parkings.sh"
-      - "scripts/geofabrik-download.sh"
+      - "scripts/osm-download.sh"
+      - "scripts/overpass-query.mjs"
       - "scripts/parking-garages.mjs"
       - "scripts/emission-zones.mjs"
       - "scripts/fuel-stations.mjs"
@@ -34,18 +39,19 @@ jobs:
   update:
     # Pinned: ubuntu-26.04 (ubuntu-latest from December 2026) has no osmium-tool package.
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Tests
         run: node --test scripts/*.test.mjs
       - name: Install osmium
         run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && osmium --version | head -1
-      # Same download as osm-coverage.yml (scripts/geofabrik-download.sh).
-      - name: Download the Geofabrik extracts
-        # Waits up to a quarter of an hour per request when Geofabrik refuses or drops the connection.
-        timeout-minutes: 45
-        run: scripts/geofabrik-download.sh /tmp/osm
+      # Geofabrik, then openstreetmap.fr, BBBike and Overpass: see scripts/osm-download.sh.
+      - name: Download the OpenStreetMap data
+        timeout-minutes: 80
+        env:
+          OSM_SOURCES: ${{ inputs.sources || 'geofabrik osmfr bbbike overpass' }}
+        run: scripts/osm-download.sh /tmp/osm
       - name: Download NDW's truck parking table
         run: curl -fsSL --retry 3 --retry-all-errors -A "detour-data/1 (github.com/proairface/detour-data)" -o /tmp/osm/ndw-truckparking.xml https://opendata.ndw.nu/Truckparking_Parking_Table.xml
       - name: Cut out rest areas, services, truck parkings and facilities
@@ -86,4 +92,10 @@ jobs:
           git add $files
           git commit -m "Rest parkings, garages, fuel stations and emission zones: weekly update from OpenStreetMap, NDW, AWV and the RDW"
           git pull --rebase origin "${GITHUB_REF_NAME}"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          # Another workflow may have committed its own files to this branch meanwhile: take those
+          # first (they never touch these files), then push.
+          for i in 1 2 3 4 5; do
+            if git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then exit 0; fi
+            sleep $(( i * 10 ))
+          done
+          exit 1

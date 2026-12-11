@@ -168,6 +168,28 @@ the route lies inside a zone and names it; it does not decide whether the van ma
 - © OpenStreetMap contributors (ODbL 1.0). The signs at the zone and the city's own page always
   count: rules differ per city and per vehicle, and change.
 
+## Where the OpenStreetMap data comes from
+
+Both OSM runs download through `scripts/osm-download.sh`, which tries four sources in turn per
+country and names the one it used in the run's summary:
+
+1. Geofabrik's country extracts (daily), checked against Geofabrik's `.md5`.
+2. OpenStreetMap France's country extracts (`download.openstreetmap.fr/extracts/europe/`), checked
+   against their `<country>.osm.pbf.md5`. Meant to be daily; Belgium was four days old on
+   11 December 2026. Their borders reach a little further than Geofabrik's: on that day the
+   Netherlands had 4296 fuel stations there against 4061 at Geofabrik, Belgium 3155 against 3053
+   (the file is also 16% larger, so most likely a strip across the border, not checked place by
+   place).
+3. BBBike's country extracts (`data.bbbike.org/osm/pbf/region/europe/`, weekly), checked against
+   their `.md5`. BBBike runs on donations.
+4. The Overpass API (`overpass-api.de`, then `overpass.private.coffee`): only the objects the cut
+   scripts read, asked with the query `scripts/overpass-query.mjs` builds from their `FILTERS`.
+
+Every source gets ten minutes of retries per country, and osmium reads each file to the end before
+anything counts it. The plausibility counts in the scripts still fail a run whose data looks thin,
+whichever source it came from. A run by hand can pick the sources (input `sources`, for example
+`bbbike` to try only that one).
+
 ## `coverage-report.md`: what OpenStreetMap knows, before building on it
 
 Written by `.github/workflows/osm-coverage.yml` (by hand, or on a push that changes it), which runs
@@ -176,6 +198,6 @@ extracts. It counts fuel stations (opening hours, fuel types), rest areas and tr
 garages (heights) and loading spots, with the share of each that carries the tags Detour would use.
 It is a measurement for Detour's plan for fuel stations and parking, not a data file the app reads.
 
-- It reads Geofabrik's extracts (checked against their `.md5`) instead of Overpass, which failed
-  most requests on the day this was first measured.
+- It reads country extracts instead of asking Overpass, which failed most requests on the day this
+  was first measured. Overpass is only the last fallback (below).
 - Data © OpenStreetMap contributors, ODbL 1.0.

@@ -571,6 +571,7 @@
 {"id":"w1584878117","lat":52.071089,"lon":4.398125,"kind":"SERVICES","fuel":true},
 {"id":"w1587348322","lat":52.097047,"lon":6.065588,"kind":"TRUCK_PARKING","hgv":true},
 {"id":"w1588276494","lat":52.154778,"lon":4.670754,"kind":"SERVICES","fuel":true},
+{"id":"w1593000917","lat":51.983868,"lon":4.367859,"kind":"TRUCK_PARKING","hgv":true},
 {"id":"w165410502","lat":51.41707,"lon":5.75629,"kind":"SERVICES","name":"Nobis","toilets":true,"hgv":true,"food":true,"fuel":true,"ndw":"NL-12_8","truckSpaces":210,"truckSpacesFrom":"NDW","fee":true},
 {"id":"w165518418","lat":49.703542,"lon":5.624679,"kind":"TRUCK_PARKING","name":"Truck Center Habay","hgv":true,"truckSpaces":100,"truckSpacesFrom":"OSM","fee":false},
 {"id":"w170424883","lat":50.94552,"lon":3.150607,"kind":"TRUCK_PARKING","hgv":true},

@@ -132,7 +132,7 @@ export function report(byCountry, when) {
   return [
     "# OpenStreetMap coverage",
     "",
-    `Measured ${when} by \`scripts/osm-coverage.mjs\` on Geofabrik's extracts. Each OSM object counts once;`,
+    `Measured ${when} by \`scripts/osm-coverage.mjs\` on the week's OpenStreetMap download (\`scripts/osm-download.sh\`). Each OSM object counts once;`,
     "a station mapped both as a point and as an area is two objects and counts twice. Data © OpenStreetMap",
     "contributors, ODbL 1.0.",
     "",
