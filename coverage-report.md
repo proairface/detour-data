@@ -1,6 +1,6 @@
 # OpenStreetMap coverage
 
-Measured 2026-12-10 by `scripts/osm-coverage.mjs` on Geofabrik's extracts. Each OSM object counts once;
+Measured 2026-12-11 by `scripts/osm-coverage.mjs` on Geofabrik's extracts. Each OSM object counts once;
 a station mapped both as a point and as an area is two objects and counts twice. Data © OpenStreetMap
 contributors, ODbL 1.0.
 
@@ -8,12 +8,12 @@ contributors, ODbL 1.0.
 
 | | NL | BE |
 |---|---|---|
-| stations | 4061 | 3053 |
-| `opening_hours` | 2752 (68%) | 826 (27%) |
-| ...`24/7` | 1981 (49%) | 716 (23%) |
-| ...simple form (days and times) | 2685 (66%) | 809 (26%) |
-| `brand` | 3645 (90%) | 2640 (86%) |
-| `fuel:diesel` | 1543 (38%) | 1822 (60%) |
+| stations | 4061 | 3055 |
+| `opening_hours` | 2753 (68%) | 827 (27%) |
+| ...`24/7` | 1982 (49%) | 717 (23%) |
+| ...simple form (days and times) | 2686 (66%) | 810 (27%) |
+| `brand` | 3646 (90%) | 2642 (86%) |
+| `fuel:diesel` | 1543 (38%) | 1824 (60%) |
 | `fuel:lpg` | 455 (11%) | 263 (9%) |
 | `fuel:adblue` | 198 (5%) | 319 (10%) |
 | `fuel:HGV_diesel` | 80 (2%) | 54 (2%) |
@@ -25,7 +25,7 @@ contributors, ODbL 1.0.
 | `highway=rest_area` | 218 | 148 |
 | ...with `toilets` | 69 (32%) | 59 (40%) |
 | `highway=services` | 448 | 80 |
-| parking with `hgv=yes/designated` | 257 | 281 |
+| parking with `hgv=yes/designated` | 258 | 281 |
 | ...`fee` | 72 (28%) | 86 (31%) |
 | ...`capacity` | 38 (15%) | 27 (10%) |
 | ...`capacity:hgv` | 7 (3%) | 14 (5%) |
