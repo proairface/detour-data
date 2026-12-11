@@ -1,6 +1,6 @@
 # OpenStreetMap coverage
 
-Measured 2026-12-10 by `scripts/osm-coverage.mjs` on Geofabrik's extracts. Each OSM object counts once;
+Measured 2026-12-11 by `scripts/osm-coverage.mjs` on the week's OpenStreetMap download (`scripts/osm-download.sh`). Each OSM object counts once;
 a station mapped both as a point and as an area is two objects and counts twice. Data © OpenStreetMap
 contributors, ODbL 1.0.
 
@@ -8,42 +8,42 @@ contributors, ODbL 1.0.
 
 | | NL | BE |
 |---|---|---|
-| stations | 4061 | 3053 |
-| `opening_hours` | 2752 (68%) | 826 (27%) |
-| ...`24/7` | 1981 (49%) | 716 (23%) |
-| ...simple form (days and times) | 2685 (66%) | 809 (26%) |
-| `brand` | 3645 (90%) | 2640 (86%) |
-| `fuel:diesel` | 1543 (38%) | 1822 (60%) |
-| `fuel:lpg` | 455 (11%) | 263 (9%) |
-| `fuel:adblue` | 198 (5%) | 319 (10%) |
-| `fuel:HGV_diesel` | 80 (2%) | 54 (2%) |
+| stations | 4296 | 3155 |
+| `opening_hours` | 2848 (66%) | 881 (28%) |
+| ...`24/7` | 2036 (47%) | 760 (24%) |
+| ...simple form (days and times) | 2776 (65%) | 860 (27%) |
+| `brand` | 3832 (89%) | 2735 (87%) |
+| `fuel:diesel` | 1695 (39%) | 1873 (59%) |
+| `fuel:lpg` | 508 (12%) | 274 (9%) |
+| `fuel:adblue` | 227 (5%) | 324 (10%) |
+| `fuel:HGV_diesel` | 93 (2%) | 55 (2%) |
 
 ## Rest and truck parking
 
 | | NL | BE |
 |---|---|---|
-| `highway=rest_area` | 218 | 148 |
-| ...with `toilets` | 69 (32%) | 59 (40%) |
-| `highway=services` | 448 | 80 |
-| parking with `hgv=yes/designated` | 257 | 281 |
-| ...`fee` | 72 (28%) | 86 (31%) |
-| ...`capacity` | 38 (15%) | 27 (10%) |
-| ...`capacity:hgv` | 7 (3%) | 14 (5%) |
-| ...`maxstay` | 7 (3%) | 1 (0%) |
-| ...`toilets` or `shower` | 0 (0%) | 6 (2%) |
+| `highway=rest_area` | 234 | 158 |
+| ...with `toilets` | 79 (34%) | 63 (40%) |
+| `highway=services` | 453 | 89 |
+| parking with `hgv=yes/designated` | 308 | 293 |
+| ...`fee` | 95 (31%) | 90 (31%) |
+| ...`capacity` | 41 (13%) | 27 (9%) |
+| ...`capacity:hgv` | 7 (2%) | 15 (5%) |
+| ...`maxstay` | 7 (2%) | 1 (0%) |
+| ...`toilets` or `shower` | 2 (1%) | 6 (2%) |
 | any parking with `overnight` | 0 | 1 |
-| parking with `hgv=no` | 132 | 70 |
+| parking with `hgv=no` | 137 | 74 |
 
 ## Parking garages (`parking=multi-storey/underground`)
 
 | | NL | BE |
 |---|---|---|
-| garages | 1924 | 828 |
-| `maxheight` | 157 (8%) | 84 (10%) |
-| ...a plain height in metres | 157 (8%) | 84 (10%) |
-| ...below 2.10 m | 92 (5%) | 55 (7%) |
-| `fee` | 836 (43%) | 390 (47%) |
-| `capacity` | 386 (20%) | 222 (27%) |
+| garages | 1977 | 841 |
+| `maxheight` | 170 (9%) | 85 (10%) |
+| ...a plain height in metres | 170 (9%) | 85 (10%) |
+| ...below 2.10 m | 104 (5%) | 55 (7%) |
+| `fee` | 851 (43%) | 397 (47%) |
+| `capacity` | 396 (20%) | 227 (27%) |
 
 ## Loading and unloading
 
@@ -52,4 +52,4 @@ contributors, ODbL 1.0.
 | parking with `access=delivery` | 78 | 7 |
 | streets with `parking:*:restriction=loading_only` | 8 | 3 |
 | ...either with times (`*conditional`) | 3 | 1 |
-| `amenity=loading_dock` (company docks) | 623 | 139 |
+| `amenity=loading_dock` (company docks) | 659 | 162 |
