@@ -9,10 +9,10 @@ contributors, ODbL 1.0.
 | | NL | BE |
 |---|---|---|
 | stations | 4296 | 3155 |
-| `opening_hours` | 2848 (66%) | 881 (28%) |
+| `opening_hours` | 2849 (66%) | 881 (28%) |
 | ...`24/7` | 2036 (47%) | 760 (24%) |
-| ...simple form (days and times) | 2776 (65%) | 860 (27%) |
-| `brand` | 3832 (89%) | 2735 (87%) |
+| ...simple form (days and times) | 2777 (65%) | 860 (27%) |
+| `brand` | 3833 (89%) | 2735 (87%) |
 | `fuel:diesel` | 1695 (39%) | 1873 (59%) |
 | `fuel:lpg` | 508 (12%) | 274 (9%) |
 | `fuel:adblue` | 227 (5%) | 324 (10%) |
@@ -25,7 +25,7 @@ contributors, ODbL 1.0.
 | `highway=rest_area` | 234 | 158 |
 | ...with `toilets` | 79 (34%) | 63 (40%) |
 | `highway=services` | 453 | 89 |
-| parking with `hgv=yes/designated` | 308 | 293 |
+| parking with `hgv=yes/designated` | 309 | 293 |
 | ...`fee` | 95 (31%) | 90 (31%) |
 | ...`capacity` | 41 (13%) | 27 (9%) |
 | ...`capacity:hgv` | 7 (2%) | 15 (5%) |
