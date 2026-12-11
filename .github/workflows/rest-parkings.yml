@@ -16,13 +16,12 @@ on:
     inputs:
       sources:
         description: OSM sources to try, in order (scripts/osm-download.sh)
-        default: geofabrik osmfr bbbike overpass
+        default: geofabrik osmfr bbbike
   push:
     paths:
       - "scripts/rest-parkings.mjs"
       - "scripts/rest-parkings.sh"
       - "scripts/osm-download.sh"
-      - "scripts/overpass-query.mjs"
       - "scripts/parking-garages.mjs"
       - "scripts/emission-zones.mjs"
       - "scripts/fuel-stations.mjs"
@@ -62,13 +61,13 @@ jobs:
         run: node --test scripts/*.test.mjs
       - name: Install osmium
         run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && osmium --version | head -1
-      # Geofabrik, then openstreetmap.fr, BBBike and Overpass: see scripts/osm-download.sh. One country
+      # Geofabrik, then openstreetmap.fr and BBBike: see scripts/osm-download.sh. One country
       # at a time, deleted once cut: Germany alone is 4 to 6 GB, and a runner has about 14 GB free.
       # Each cut is clipped to boundaries/<country>.geojson (scripts/osm-cut.sh).
       - name: Download and cut the OpenStreetMap data
         timeout-minutes: 150
         env:
-          OSM_SOURCES: ${{ inputs.sources || 'geofabrik osmfr bbbike overpass' }}
+          OSM_SOURCES: ${{ inputs.sources || 'geofabrik osmfr bbbike' }}
         run: |
           for pair in netherlands:nl belgium:be germany:de luxembourg:lu; do
             c="${pair%%:*}"; k="${pair##*:}"

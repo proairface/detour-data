@@ -11,13 +11,12 @@ on:
     inputs:
       sources:
         description: OSM sources to try, in order (scripts/osm-download.sh)
-        default: geofabrik osmfr bbbike overpass
+        default: geofabrik osmfr bbbike
   push:
     paths:
       - "scripts/osm-coverage.mjs"
       - "scripts/osm-coverage.sh"
       - "scripts/osm-download.sh"
-      - "scripts/overpass-query.mjs"
       - "scripts/osm-cut.sh"
       - "boundaries/**"
       - ".github/workflows/osm-coverage.yml"
@@ -46,11 +45,11 @@ jobs:
         run: node --test scripts/*.test.mjs
       - name: Install osmium
         run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && osmium --version | head -1
-      # Geofabrik, then openstreetmap.fr, BBBike and Overpass: see scripts/osm-download.sh.
+      # Geofabrik, then openstreetmap.fr and BBBike: see scripts/osm-download.sh.
       - name: Download the OpenStreetMap data
         timeout-minutes: 80
         env:
-          OSM_SOURCES: ${{ inputs.sources || 'geofabrik osmfr bbbike overpass' }}
+          OSM_SOURCES: ${{ inputs.sources || 'geofabrik osmfr bbbike' }}
         run: scripts/osm-download.sh /tmp/osm && ls -l /tmp/osm
       - name: Cut out the objects to count
         run: |

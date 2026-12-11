@@ -188,7 +188,7 @@ the route lies inside a zone and names it; it does not decide whether the van ma
 
 ## Where the OpenStreetMap data comes from
 
-Both OSM runs download through `scripts/osm-download.sh`, which tries four sources in turn per
+Both OSM runs download through `scripts/osm-download.sh`, which tries three sources in turn per
 country and names the one it used in the run's summary. The weekly run does the Netherlands,
 Belgium, Germany and Luxembourg one at a time, deleting each extract once it is cut (Germany alone is
 4 to 6 GB):
@@ -202,12 +202,14 @@ Belgium, Germany and Luxembourg one at a time, deleting each extract once it is 
    place).
 3. BBBike's country extracts (`data.bbbike.org/osm/pbf/region/europe/`, weekly), checked against
    their `.md5`. BBBike runs on donations.
-4. The Overpass API (`overpass-api.de` and `overpass.private.coffee`, taking turns): only the
-   objects the cut scripts read, from the queries `scripts/overpass-query.mjs` builds from their
-   `FILTERS`, asked box by box over the country (half a degree, a whole one for Germany) and merged.
-   One query per country timed out on every server.
 
-Every extract source gets ten minutes of retries per country (Overpass thirty), and osmium reads each file to the end before
+The Overpass API was a fourth source until 11 December 2026, asked box by box (half a degree) for
+only the objects the cut scripts read. From a GitHub runner that day it got 10 of the Netherlands'
+44 boxes in 32 minutes, with 32 failed requests: `overpass-api.de` answered 502 and 504, and
+`overpass.private.coffee` answered every query with a missing database. A whole weekly run would
+have taken hours (Germany needs 71 boxes), so it was removed.
+
+Every source gets ten minutes of retries per country, and osmium reads each file to the end before
 anything counts it. The plausibility counts in the scripts still fail a run whose data looks thin,
 whichever source it came from. A run by hand can pick the sources (input `sources`, for example
 `bbbike` to try only that one).
@@ -250,5 +252,5 @@ garages (heights) and loading spots, with the share of each that carries the tag
 It is a measurement for Detour's plan for fuel stations and parking, not a data file the app reads.
 
 - It reads country extracts instead of asking Overpass, which failed most requests on the day this
-  was first measured. Overpass is only the last fallback (below).
+  was first measured (and again from a runner on 11 December 2026, see above).
 - Data © OpenStreetMap contributors, ODbL 1.0.
