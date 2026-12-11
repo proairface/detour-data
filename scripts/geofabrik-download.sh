@@ -8,6 +8,12 @@
 # GEOFABRIK_PATIENCE_SECONDS (default 900, a quarter of an hour) have passed since its first try.
 # A part-downloaded extract is resumed (`-C -`), and the .md5 check catches a bad join.
 #
+# Geofabrik replaces `*-latest.osm.pbf` with a newer day's file in place, and a run that starts just
+# before that gets an .md5 from one day and an extract from the next (both runs of 11 December 2026,
+# 00:31 UTC, failed the check this way). So a failed check fetches the .md5 again first, and only
+# when the extract still doesn't match it is the extract thrown away and downloaded anew, up to
+# three times.
+#
 # Usage: scripts/geofabrik-download.sh <directory>
 set -euo pipefail
 
@@ -35,9 +41,20 @@ fetch() {
   done
 }
 
+matches() { echo "$(cut -d' ' -f1 "$dir/$1.md5")  $dir/$1.osm.pbf" | md5sum -c --status -; }
+
 for c in netherlands belgium; do
   url="$base/$c-latest.osm.pbf"
   fetch "$url.md5" "$dir/$c.md5"
-  fetch "$url" "$dir/$c.osm.pbf" -C -
-  echo "$(cut -d' ' -f1 "$dir/$c.md5")  $dir/$c.osm.pbf" | md5sum -c -
+  for round in 1 2 3; do
+    fetch "$url" "$dir/$c.osm.pbf" -C -
+    if matches "$c"; then break; fi
+    # A newer extract may have replaced the one the .md5 belongs to: ask for the .md5 again.
+    fetch "$url.md5" "$dir/$c.md5"
+    if matches "$c"; then break; fi
+    echo "$c.osm.pbf does not match Geofabrik's .md5 (round $round); downloading it again" >&2
+    rm -f "$dir/$c.osm.pbf"
+    if [ "$round" = 3 ]; then echo "giving up: $c.osm.pbf never matched its .md5" >&2; exit 1; fi
+  done
+  echo "$dir/$c.osm.pbf: OK"
 done
