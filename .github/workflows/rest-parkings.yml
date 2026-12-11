@@ -16,6 +16,7 @@ on:
     paths:
       - "scripts/rest-parkings.mjs"
       - "scripts/rest-parkings.sh"
+      - "scripts/geofabrik-download.sh"
       - "scripts/parking-garages.mjs"
       - "scripts/emission-zones.mjs"
       - "scripts/fuel-stations.mjs"

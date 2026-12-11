@@ -12,6 +12,7 @@ on:
     paths:
       - "scripts/osm-coverage.mjs"
       - "scripts/osm-coverage.sh"
+      - "scripts/geofabrik-download.sh"
       - ".github/workflows/osm-coverage.yml"
 
 permissions:
