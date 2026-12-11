@@ -168,6 +168,22 @@ the route lies inside a zone and names it; it does not decide whether the van ma
 - © OpenStreetMap contributors (ODbL 1.0). The signs at the zone and the city's own page always
   count: rules differ per city and per vehicle, and change.
 
+## Where the OpenStreetMap data comes from
+
+Both OSM runs download through `scripts/osm-download.sh`, which tries three sources in turn per
+country and names the one it used in the run's summary:
+
+1. Geofabrik's country extracts, checked against Geofabrik's `.md5`.
+2. OpenStreetMap France's country extracts (`download.openstreetmap.fr/extracts/europe/`), checked
+   against their `.md5` when there is one. Their borders differ slightly from Geofabrik's.
+3. The Overpass API (`overpass-api.de`, then `overpass.private.coffee`): only the objects the cut
+   scripts read, asked with the query `scripts/overpass-query.mjs` builds from their `FILTERS`.
+
+Every source gets ten minutes of retries per country, and osmium reads each file to the end before
+anything counts it. The plausibility counts in the scripts still fail a run whose data looks thin,
+whichever source it came from. A run by hand can pick the sources (input `sources`, for example
+`overpass` to try only that one).
+
 ## `coverage-report.md`: what OpenStreetMap knows, before building on it
 
 Written by `.github/workflows/osm-coverage.yml` (by hand, or on a push that changes it), which runs
@@ -176,6 +192,6 @@ extracts. It counts fuel stations (opening hours, fuel types), rest areas and tr
 garages (heights) and loading spots, with the share of each that carries the tags Detour would use.
 It is a measurement for Detour's plan for fuel stations and parking, not a data file the app reads.
 
-- It reads Geofabrik's extracts (checked against their `.md5`) instead of Overpass, which failed
-  most requests on the day this was first measured.
+- It reads country extracts instead of asking Overpass, which failed most requests on the day this
+  was first measured. Overpass is only the last fallback (below).
 - Data © OpenStreetMap contributors, ODbL 1.0.

@@ -8,11 +8,16 @@ name: OSM coverage
 
 on:
   workflow_dispatch:
+    inputs:
+      sources:
+        description: OSM sources to try, in order (scripts/osm-download.sh)
+        default: geofabrik osmfr overpass
   push:
     paths:
       - "scripts/osm-coverage.mjs"
       - "scripts/osm-coverage.sh"
-      - "scripts/geofabrik-download.sh"
+      - "scripts/osm-download.sh"
+      - "scripts/overpass-query.mjs"
       - ".github/workflows/osm-coverage.yml"
 
 permissions:
@@ -25,19 +30,19 @@ jobs:
   measure:
     # Pinned: ubuntu-26.04 (ubuntu-latest from December 2026) has no osmium-tool package.
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Tests
         run: node --test scripts/*.test.mjs
       - name: Install osmium
         run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && osmium --version | head -1
-      # Geofabrik closed the connection mid-file on the first run (curl error 18, 518 MB of Belgium
-      # missing) and has refused connections from runners since: see scripts/geofabrik-download.sh.
-      - name: Download the Geofabrik extracts
-        # Waits up to a quarter of an hour per request when Geofabrik refuses or drops the connection.
-        timeout-minutes: 45
-        run: scripts/geofabrik-download.sh /tmp/osm && ls -l /tmp/osm
+      # Geofabrik first, then openstreetmap.fr, then Overpass: see scripts/osm-download.sh.
+      - name: Download the OpenStreetMap data
+        timeout-minutes: 80
+        env:
+          OSM_SOURCES: ${{ inputs.sources || 'geofabrik osmfr overpass' }}
+        run: scripts/osm-download.sh /tmp/osm && ls -l /tmp/osm
       - name: Cut out the objects to count
         run: |
           scripts/osm-coverage.sh /tmp/osm/netherlands.osm.pbf /tmp/osm/nl.geojsonseq
