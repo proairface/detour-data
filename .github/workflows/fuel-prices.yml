@@ -21,6 +21,10 @@ concurrency:
 
 jobs:
   update:
+    # A failed weekly run keeps last week's file and does not fail the run, so it sends no mail:
+    # freshness.yml fails (and mails) once a file is really too old. A run started by hand or by a
+    # push still fails as usual.
+    continue-on-error: ${{ github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -56,7 +60,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add fuel-prices.json
           git commit -m "Fuel prices: weekly update from the CBS"
-          git pull --rebase origin "${GITHUB_REF_NAME}"
           # Another workflow may have committed its own files to this branch meanwhile: take those
           # first (they never touch these files), then push.
           for i in 1 2 3 4 5; do

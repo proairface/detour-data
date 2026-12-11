@@ -1,9 +1,10 @@
-// Writes fuel-stations.json: fuel stations in the Netherlands and Belgium from OpenStreetMap, with
+// Writes fuel-stations.json: fuel stations in the Netherlands, Belgium, Germany and Luxembourg from
+// OpenStreetMap, with
 // their brand, the fuels OSM lists and the raw `opening_hours`. Detour lists the stations along the
 // route and says whether each is open when the van gets there; the opening hours are parsed in the
 // app (`:shared` OpeningHours), so this file keeps the text as mapped.
 //
-//   node scripts/fuel-stations.mjs fuel-stations.json NL=nl.geojsonseq BE=be.geojsonseq
+//   node scripts/fuel-stations.mjs fuel-stations.json NL=nl.geojsonseq BE=be.geojsonseq DE=... LU=...
 //
 // The inputs are the rest-parkings cut (scripts/rest-parkings.sh), which already holds every
 // `amenity=fuel`. A station mapped both as a point and as an area is kept once: the area wins, and a
@@ -12,7 +13,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { centreOf, metersBetween, outerRings } from "./rest-parkings.mjs";
 
 /** Fewer stations than this in one country means a broken extract, not a real week. */
-export const MIN_STATIONS = { NL: 2500, BE: 1500 };
+export const MIN_STATIONS = { NL: 2500, BE: 1500, DE: 9000, LU: 150 };
 const SAME_STATION_METERS = 30;
 const round6 = (v) => Math.round(v * 1e6) / 1e6;
 const yes = (v) => v === "yes";
@@ -46,6 +47,9 @@ export function station(feature, country) {
 export function build(inputs, minimum = MIN_STATIONS) {
   const out = [];
   const counts = {};
+  // Each country is clipped to its own boundary, and those overlap by a few hundred metres at a
+  // border: a station there is kept once, under the country read first.
+  const seen = new Set();
   for (const [country, text] of inputs) {
     const areas = [];
     const points = [];
@@ -71,7 +75,8 @@ export function build(inputs, minimum = MIN_STATIONS) {
       }
       byId.set(p.id, p);
     }
-    const here = [...byId.values()];
+    const here = [...byId.values()].filter((st) => !seen.has(st.id));
+    for (const st of here) seen.add(st.id);
     counts[country] = here.length;
     if (here.length < (minimum[country] ?? 0)) throw new Error(`${country}: only ${here.length} fuel stations`);
     out.push(...here);

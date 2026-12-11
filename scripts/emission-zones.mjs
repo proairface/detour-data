@@ -1,5 +1,5 @@
 // Writes emission-zones.json: low and zero emission zones (milieuzones, ZE-zones, LEZ) in the
-// Netherlands and Belgium from OpenStreetMap, as simplified outlines with the tags that say who may
+// Netherlands, Belgium, Germany and Luxembourg from OpenStreetMap, as simplified outlines with the tags that say who may
 // enter. Detour only tells the driver that a stop or the route lies inside one and names it: the
 // rules per vehicle (fuel, Euro class, date of first registration, exemptions) are too varied and
 // too often changed to apply from map tags, so the driver is pointed to the zone's own page.
@@ -81,12 +81,14 @@ export function zone(feature, country) {
 
 export function build(inputs) {
   const zones = [];
+  // The country boundaries overlap a little at a border: a zone there is kept once, the first time.
+  const seen = new Set();
   for (const [country, text] of inputs) {
     for (const line of text.split("\n")) {
       const t = line.replace(/^\x1e/, "").trim();
       if (!t) continue;
       const z = zone(JSON.parse(t), country);
-      if (z) zones.push(z);
+      if (z && !seen.has(z.id)) { seen.add(z.id); zones.push(z); }
     }
   }
   zones.sort((a, b) => a.id.localeCompare(b.id));

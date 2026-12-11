@@ -1,9 +1,10 @@
 // Writes rest-parkings.json: places along the road where a van or truck driver can stop for a break
-// or the night, in the Netherlands and Belgium. Run weekly by .github/workflows/rest-parkings.yml;
+// or the night, in the Netherlands, Belgium, Germany and Luxembourg. Run weekly by .github/workflows/rest-parkings.yml;
 // Detour (app and web) reads the file and finds the places along a route itself.
 //
 // Where it comes from:
-// - OpenStreetMap, from Geofabrik's country extracts cut down by scripts/rest-parkings.sh:
+// - OpenStreetMap, from a country extract (scripts/osm-download.sh) cut down and clipped to
+//   boundaries/ by scripts/rest-parkings.sh:
 //   `highway=rest_area`, `highway=services`, and `amenity=parking` with `hgv=yes/designated`.
 //   A truck parking inside a rest area or services is folded into that place. Toilets, showers,
 //   fuel and food inside a place's outline count as its facilities.
@@ -18,7 +19,7 @@
 //   since gone.
 //
 // Usage:
-//   node scripts/rest-parkings.mjs out.json NL=nl.geojsonseq BE=be.geojsonseq [ndw-table.xml]
+//   node scripts/rest-parkings.mjs out.json NL=nl.geojsonseq BE=be.geojsonseq DE=... LU=... [ndw-table.xml]
 //   node scripts/rest-parkings.mjs --extract out.json AWV:2021=awv.xml NDW:2016=ndw-2016.xml
 // Exits non-zero, leaving the existing file alone, when a country gives implausibly few places.
 import { createReadStream, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -31,7 +32,7 @@ export const FILTERS = [
   "nwr/amenity=fuel,toilets,shower,restaurant,fast_food,cafe",
 ];
 /** Fewer places than this in one country means a broken extract, not a real week. */
-export const MIN_PLACES = { NL: 300, BE: 150 };
+export const MIN_PLACES = { NL: 300, BE: 150, DE: 800, LU: 80 };
 /** A table's site this close to an OSM place (or inside its outline) belongs to it. */
 export const MATCH_METERS = 150;
 const FOOD = new Set(["restaurant", "fast_food", "cafe"]);
@@ -360,7 +361,7 @@ async function main(argv) {
   const previous = existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : null;
   if (previous && JSON.stringify(previous.places) === JSON.stringify(places)) { console.log("No change since the last file."); return; }
   const file = {
-    about: "Rest areas, services and truck parkings in the Netherlands and Belgium. Places: © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). Truck spaces where truckSpacesFrom says so: NDW (CC0) and Agentschap Wegen en Verkeer (AWV, CC BY).",
+    about: "Rest areas, services and truck parkings in the Netherlands, Belgium, Germany and Luxembourg. Places: © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). Truck spaces where truckSpacesFrom says so: NDW (CC0) and Agentschap Wegen en Verkeer (AWV, CC BY).",
     countries,
     places,
   };

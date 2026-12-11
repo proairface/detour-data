@@ -32,3 +32,10 @@ test("a point inside an area station is the same station, its tags fill the gaps
 test("too few stations means a broken extract", () => {
   assert.throws(() => build([["NL", seq(point(1, 5, 52, { amenity: "fuel" }))]]), /NL: only 1/);
 });
+
+test("a station in two countries' overlapping boundaries is kept once, under the first country", () => {
+  const both = point(20, 6.0, 51.0, { amenity: "fuel" });
+  const { file, counts } = build([["NL", seq(both)], ["DE", seq(both, point(21, 7, 51, { amenity: "fuel" }))]], {});
+  assert.deepEqual(counts, { NL: 1, DE: 1 });
+  assert.deepEqual(file.stations.map((s) => [s.id, s.country]), [["n20", "NL"], ["n21", "DE"]]);
+});

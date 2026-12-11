@@ -1,34 +1,30 @@
 // Writes speed-cameras.json: the fixed speed cameras and section controls in the Netherlands and
-// Belgium, from OpenStreetMap through the Overpass API. Run weekly by
-// .github/workflows/speed-cameras.yml; Detour reads the file (app and web) and matches cameras
-// along a route itself, so nothing asks Overpass while a driver is on the road.
+// Belgium, from OpenStreetMap. Run weekly by .github/workflows/rest-parkings.yml, from the same
+// country extracts as the rest stops (scripts/osm-download.sh), cut down to the FILTERS below and
+// clipped to boundaries/ by scripts/speed-cameras.sh. Detour reads the file (app and web) and matches
+// cameras along a route itself, so nothing asks a server while a driver is on the road.
+//
+// Until December 2026 this asked the Overpass API directly; that failed on every server for days
+// in a row (504s and error pages), and with it the weekly file.
+//
+// Netherlands and Belgium only, on purpose: in Germany a driver may not use a device that warns of
+// speed cameras (StVO § 23 (1c)), and Luxembourg is not asked for.
 //
 // What OpenStreetMap holds (OSM wiki, Key:highway=speed_camera and Relation:enforcement): a camera
 // is a node `highway=speed_camera`, often with `maxspeed` and sometimes `direction`; an enforcement
 // relation (`type=enforcement`) ties a `device` to the road with `from`/`to` members, and
 // `enforcement=average_speed` marks a section control.
 //
-// Usage: node scripts/speed-cameras.mjs [out.json] [raw.json]
-// Exits non-zero, leaving the existing file alone, when no Overpass server gives a usable answer or
-// the answer has implausibly few cameras (a half-loaded mirror must not wipe last week's file).
+// Usage: node scripts/speed-cameras.mjs out.json NL=nl.opl BE=be.opl
+// Exits non-zero, leaving the existing file alone, when the cut has implausibly few cameras (a
+// broken extract must not wipe last week's file).
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 
-export const OVERPASS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-];
 export const COUNTRIES = ["NL", "BE"];
-/** Fewer than this many cameras in the whole answer means a broken answer, not a real week. */
+/** osmium tags-filter expressions for the cut; tags-filter adds the nodes a relation refers to. */
+export const FILTERS = ["n/highway=speed_camera", "r/type=enforcement"];
+/** Fewer than this many cameras in the whole cut means a broken extract, not a real week. */
 export const MIN_CAMERAS = 50;
-const USER_AGENT = "Detour/1 (weekly speed-camera list; github.com/proairface/detour-data)";
-
-export function overpassQuery(countries = COUNTRIES) {
-  const areas = countries.map((c, i) => `area["ISO3166-1"="${c}"]["admin_level"="2"]->.a${i};`).join("");
-  const each = (sel) => countries.map((_, i) => `${sel}(area.a${i});`).join("");
-  return `[out:json][timeout:180];${areas}(${each('node["highway"="speed_camera"]')})->.c;(${each('relation["type"="enforcement"]')})->.r;.c out body;.r out geom;`;
-}
 
 /** A `maxspeed` value in km/h, or null for anything that isn't a plain number (`NL:urban`, `signals`). */
 export function speedKmh(value) {
@@ -39,8 +35,62 @@ export function speedKmh(value) {
 
 const round6 = (v) => Math.round(v * 1e6) / 1e6;
 
+/** OPL's escapes: %<hex code point>% for a character that would break the line. */
+function unescapeOpl(v) {
+  return v.replace(/%([0-9a-fA-F]+)%/g, (_, h) => String.fromCodePoint(parseInt(h, 16)));
+}
+
+function oplTags(field) {
+  const tags = {};
+  if (!field) return tags;
+  for (const kv of field.split(",")) {
+    const i = kv.indexOf("=");
+    if (i > 0) tags[unescapeOpl(kv.slice(0, i))] = unescapeOpl(kv.slice(i + 1));
+  }
+  return tags;
+}
+
 /**
- * The cameras in one Overpass `[out:json]` answer: `{ id, lat, lon, kind, maxspeed?, direction? }`,
+ * Reads `osmium cat -f opl` output into the shape of an Overpass `[out:json]` answer with `out geom`
+ * (nodes with lat/lon and tags, relations with members carrying their node's position), so one
+ * parser serves both. Lines it cannot read are skipped.
+ */
+export function fromOpl(text) {
+  const nodes = new Map();
+  const relations = [];
+  for (const line of String(text).split("\n")) {
+    const parts = line.trim().split(" ");
+    const head = parts[0] ?? "";
+    const id = Number(head.slice(1));
+    if (!Number.isFinite(id) || id <= 0) continue;
+    const field = (c) => parts.find((p) => p[0] === c)?.slice(1) ?? "";
+    if (head[0] === "n") {
+      const lon = Number(field("x")), lat = Number(field("y"));
+      if (!field("x") || !field("y") || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      nodes.set(id, { type: "node", id, lat, lon, tags: oplTags(field("T")) });
+    } else if (head[0] === "r") {
+      const members = field("M").split(",").filter(Boolean).map((m) => {
+        const at = m.indexOf("@");
+        const t = { n: "node", w: "way", r: "relation" }[m[0]];
+        return { type: t, ref: Number(m.slice(1, at < 0 ? undefined : at)), role: at < 0 ? "" : unescapeOpl(m.slice(at + 1)) };
+      });
+      relations.push({ type: "relation", id, tags: oplTags(field("T")), members });
+    }
+  }
+  for (const r of relations) {
+    for (const m of r.members) {
+      const n = m.type === "node" ? nodes.get(m.ref) : undefined;
+      if (n) { m.lat = n.lat; m.lon = n.lon; }
+    }
+  }
+  // Only the cameras stand on their own, as in the Overpass answer: the other nodes are there as a
+  // relation's members (a "from" or "to" is often a traffic light or a distance marker).
+  const cameras = [...nodes.values()].filter((n) => n.tags.highway === "speed_camera");
+  return { elements: [...cameras, ...relations] };
+}
+
+/**
+ * The cameras in one Overpass `[out:json]` answer (or fromOpl's copy of one): `{ id, lat, lon, kind, maxspeed?, direction? }`,
  * kind "FIXED" for a camera node, "SECTION" for the start of a section control, which also carries
  * `end: [lat, lon]` when its relation has a `to` member. A camera that is a section control's device
  * appears once, as the section; a fixed one takes its relation's speed when the node has none.
@@ -85,47 +135,36 @@ export function parseOverpass(json) {
   return [...byNode.values(), ...sections].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-async function ask(server, query) {
-  const res = await fetch(server, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": USER_AGENT },
-    body: "data=" + encodeURIComponent(query),
-    signal: AbortSignal.timeout(240_000),
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${res.status}: ${text.slice(0, 200)}`);
-  let json;
-  try { json = JSON.parse(text); } catch { throw new Error(`not JSON: ${text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 200)}`); }
-  if (json.remark && !json.elements?.length) throw new Error(json.remark.slice(0, 200));
-  return json;
-}
-
-async function main() {
-  const out = process.argv[2] ?? "speed-cameras.json";
-  const rawOut = process.argv[3];
-  const query = overpassQuery();
-  for (const server of OVERPASS) {
-    const host = new URL(server).host;
-    let json;
-    try { json = await ask(server, query); } catch (e) { console.log(`${host}: ${e.message}`); continue; }
-    const cameras = parseOverpass(json);
-    console.log(`${host}: ${json.elements.length} elements, ${cameras.length} cameras (${cameras.filter((c) => c.kind === "SECTION").length} section controls), OSM data of ${json.osm3s?.timestamp_osm_base ?? "?"}`);
-    if (cameras.length < MIN_CAMERAS) { console.log(`${host}: fewer than ${MIN_CAMERAS} cameras, not used`); continue; }
-    if (rawOut) writeFileSync(rawOut, JSON.stringify(json));
-    const previous = existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : null;
-    if (previous && JSON.stringify(previous.cameras) === JSON.stringify(cameras)) { console.log("No change since the last file."); return; }
-    const file = {
-      about: "Fixed speed cameras and section controls in the Netherlands and Belgium, from OpenStreetMap. © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).",
-      osmDataOf: json.osm3s?.timestamp_osm_base ?? null,
-      countries: COUNTRIES,
-      cameras,
-    };
-    writeFileSync(out, JSON.stringify(file, null, 0).replace(/},\{/g, "},\n{") + "\n");
-    console.log(`Wrote ${out}.`);
-    return;
+function main(argv) {
+  const out = argv[0] ?? "speed-cameras.json";
+  const inputs = argv.slice(1).filter((a) => /^[A-Z]{2}=/.test(a)).map((a) => a.split("="));
+  const elements = new Map();
+  for (const [country, path] of inputs) {
+    const { elements: here } = fromOpl(readFileSync(path, "utf8"));
+    // A section control across a border is in both cuts, each knowing the positions of the members
+    // inside its own boundary: the copy that knows more of them is kept.
+    const known = (el) => (el.members ?? []).filter((m) => m.lat !== undefined).length;
+    for (const el of here) {
+      const key = `${el.type}${el.id}`;
+      const before = elements.get(key);
+      if (!before || known(el) > known(before)) elements.set(key, el);
+    }
+    console.log(`${country}: ${here.filter((e) => e.type === "node" && e.tags.highway === "speed_camera").length} camera nodes, ${here.filter((e) => e.type === "relation").length} enforcement relations`);
   }
-  console.log("No Overpass server gave a usable answer; the existing file is kept.");
-  process.exit(1);
+  const cameras = parseOverpass({ elements: [...elements.values()] });
+  console.log(`${cameras.length} cameras (${cameras.filter((c) => c.kind === "SECTION").length} section controls)`);
+  if (cameras.length < MIN_CAMERAS) { console.log(`fewer than ${MIN_CAMERAS} cameras; the existing file is kept.`); process.exit(1); }
+  const previous = existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : null;
+  if (previous && JSON.stringify(previous.cameras) === JSON.stringify(cameras)) { console.log("No change since the last file."); return; }
+  const file = {
+    about: "Fixed speed cameras and section controls in the Netherlands and Belgium, from OpenStreetMap. © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).",
+    // The week the extract was read; the extracts carry no single data date that every source gives.
+    osmDataOf: new Date().toISOString().slice(0, 10),
+    countries: inputs.map(([c]) => c),
+    cameras,
+  };
+  writeFileSync(out, JSON.stringify(file, null, 0).replace(/},\{/g, "},\n{") + "\n");
+  console.log(`Wrote ${out}.`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2));

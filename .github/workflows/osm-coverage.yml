@@ -18,6 +18,8 @@ on:
       - "scripts/osm-coverage.sh"
       - "scripts/osm-download.sh"
       - "scripts/overpass-query.mjs"
+      - "scripts/osm-cut.sh"
+      - "boundaries/**"
       - ".github/workflows/osm-coverage.yml"
 
 permissions:

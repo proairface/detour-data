@@ -27,6 +27,8 @@ test("build reads a GeoJSON text sequence per country", () => {
   assert.deepEqual(out.countries, ["NL", "BE"]);
   assert.deepEqual(out.zones.map((z) => z.id), ["w1", "w2"]);
   assert.equal(out.zones[0].rings.length, 2);
+  const twice = build([["NL", f(3)], ["DE", f(3)]]);
+  assert.deepEqual(twice.zones.map((z) => [z.id, z.country]), [["w3", "NL"]]);
 });
 
 test("a zone for mopeds only, or one that doesn't say it is a zone, is left out", () => {

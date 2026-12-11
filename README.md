@@ -25,18 +25,23 @@ Committing a change here is the whole publish step; no app release is needed for
 
 ## `speed-cameras.json`: fixed speed cameras and section controls
 
-Written weekly (Monday 03:41 UTC) by `.github/workflows/speed-cameras.yml`, which runs
-`scripts/speed-cameras.mjs`: every `highway=speed_camera` node and `type=enforcement` relation in
-the Netherlands and Belgium, from OpenStreetMap through the Overpass API. Detour (app and web)
-fetches the file and finds cameras along a route itself, so nothing asks Overpass while a driver is
-on the road; Overpass was not reachable at run time from Cloudflare's Workers, which is why.
+Written weekly (Monday 05:07 UTC) by `.github/workflows/rest-parkings.yml`, from the same country
+extracts as the rest stops: `scripts/speed-cameras.sh` cuts out every `highway=speed_camera` node
+and `type=enforcement` relation in the Netherlands and Belgium (clipped to `boundaries/`, as OPL),
+and `scripts/speed-cameras.mjs` writes the file. Detour (app and web) fetches the file and finds
+cameras along a route itself, so nothing asks a server while a driver is on the road.
+
+Until 11 December 2026 a workflow of its own asked the Overpass API for this, which failed on every
+server for days in a row. Read from the extract instead, the Netherlands gave 921 cameras (81
+section controls) against 920 (80) in the last file from Overpass: the same cameras, plus one.
+Germany and Luxembourg are left out on purpose: in Germany a driver may not use a device that warns
+of speed cameras (StVO § 23 (1c)).
 
 - Each camera: `id` (`n` + OSM node id, or `r` + relation id for a section control), `lat`,
   `lon`, `kind` (`FIXED` or `SECTION`), and when OpenStreetMap has them `maxspeed` (km/h),
   `direction` (as tagged) and, for a section control, `end` (`[lat, lon]` of its `to` member).
-- When no Overpass server gives a usable answer, or one gives fewer than 50 cameras, the run fails
-  and last week's file stays. Each run keeps Overpass's own answer as the `overpass-answer`
-  artifact for 30 days.
+- With fewer than 50 cameras the run fails and last week's file stays. `osmDataOf` is the day the
+  extract was read.
 - The data is © OpenStreetMap contributors under the ODbL 1.0, and so is this file as a database
   derived from it. Detour shows "© OpenStreetMap contributors" wherever it uses it.
 - Don't edit the file by hand: fix a wrong camera in OpenStreetMap, and the next run picks it up.
@@ -71,8 +76,8 @@ plans one.
 
 ## `rest-parkings.json`: rest areas, services and truck parkings
 
-Written weekly (Monday 05:07 UTC) by `.github/workflows/rest-parkings.yml`, which cuts Geofabrik's
-Dutch and Belgian OpenStreetMap extracts with `scripts/rest-parkings.sh` and runs
+Written weekly (Monday 05:07 UTC) by `.github/workflows/rest-parkings.yml`, which cuts the Dutch,
+Belgian, German and Luxembourg OpenStreetMap extracts with `scripts/rest-parkings.sh` and runs
 `scripts/rest-parkings.mjs`. Detour (app and web) finds the places along a route itself and lists
 the ones ahead.
 
@@ -171,7 +176,9 @@ the route lies inside a zone and names it; it does not decide whether the van ma
 ## Where the OpenStreetMap data comes from
 
 Both OSM runs download through `scripts/osm-download.sh`, which tries four sources in turn per
-country and names the one it used in the run's summary:
+country and names the one it used in the run's summary. The weekly run does the Netherlands,
+Belgium, Germany and Luxembourg one at a time, deleting each extract once it is cut (Germany alone is
+4 to 6 GB):
 
 1. Geofabrik's country extracts (daily), checked against Geofabrik's `.md5`.
 2. OpenStreetMap France's country extracts (`download.openstreetmap.fr/extracts/europe/`), checked
@@ -182,13 +189,38 @@ country and names the one it used in the run's summary:
    place).
 3. BBBike's country extracts (`data.bbbike.org/osm/pbf/region/europe/`, weekly), checked against
    their `.md5`. BBBike runs on donations.
-4. The Overpass API (`overpass-api.de`, then `overpass.private.coffee`): only the objects the cut
-   scripts read, asked with the query `scripts/overpass-query.mjs` builds from their `FILTERS`.
+4. The Overpass API (`overpass-api.de` and `overpass.private.coffee`, taking turns): only the
+   objects the cut scripts read, from the queries `scripts/overpass-query.mjs` builds from their
+   `FILTERS`, asked box by box over the country (half a degree, a whole one for Germany) and merged.
+   One query per country timed out on every server.
 
-Every source gets ten minutes of retries per country, and osmium reads each file to the end before
+Every extract source gets ten minutes of retries per country (Overpass thirty), and osmium reads each file to the end before
 anything counts it. The plausibility counts in the scripts still fail a run whose data looks thin,
 whichever source it came from. A run by hand can pick the sources (input `sources`, for example
 `bbbike` to try only that one).
+
+### The same borders whatever the source
+
+Every cut is clipped to `boundaries/<country>.geojson` (`scripts/osm-cut.sh`, osmium's "smart"
+strategy: a way or area with any part inside stays whole). Each boundary is the part of the country
+that both openstreetmap.fr's and BBBike's own extract polygons cover (`scripts/make-boundaries.py`),
+which follows the real border to within a few hundred metres. Measured on the Netherlands on
+11 December 2026: openstreetmap.fr's extract gave 4038 fuel stations and BBBike's 4037 after the clip,
+against 4037 in that day's file from Geofabrik (unclipped, the coverage counts had been 4296 for
+openstreetmap.fr against 4061 for Geofabrik), and both gave 924 rest places, 1294 garages and 921 speed
+cameras. Where two countries' boundaries overlap at a border, a fuel station or zone is kept once,
+under the first country.
+
+⚠️ Geofabrik's own polygon could not be fetched from the session that made the boundaries; that its
+extracts cover them is read from the counts above matching Geofabrik's, not checked line by line.
+
+### When a run fails
+
+A weekly workflow that fails on its schedule does not fail its run, so one bad week sends no mail
+and last week's file stays. `.github/workflows/freshness.yml` checks every day that each file was
+rebuilt within 16 days (`scripts/freshness.mjs`: the newest run on main whose "Commit when changed"
+step succeeded) and fails, which does send a mail, once two weekly runs in a row have failed. A run
+started by hand or by a push still fails as before.
 
 ## `coverage-report.md`: what OpenStreetMap knows, before building on it
 
