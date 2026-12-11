@@ -12,6 +12,7 @@ on:
     paths:
       - "scripts/osm-coverage.mjs"
       - "scripts/osm-coverage.sh"
+      - "scripts/geofabrik-download.sh"
       - ".github/workflows/osm-coverage.yml"
 
 permissions:
@@ -32,24 +33,11 @@ jobs:
       - name: Install osmium
         run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && osmium --version | head -1
       # Geofabrik closed the connection mid-file on the first run (curl error 18, 518 MB of Belgium
-      # missing), which `--retry` does not cover. Each attempt resumes where the last one stopped
-      # (`-C -`); the .md5 check afterwards catches a file pieced together wrongly.
+      # missing) and has refused connections from runners since: see scripts/geofabrik-download.sh.
       - name: Download the Geofabrik extracts
-        run: |
-          mkdir -p /tmp/osm
-          ua="detour-data/1 (github.com/proairface/detour-data)"
-          for c in netherlands belgium; do
-            url="https://download.geofabrik.de/europe/$c-latest.osm.pbf"
-            curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -A "$ua" -o "/tmp/osm/$c.md5" "$url.md5"
-            for attempt in 1 2 3 4 5 6; do
-              if curl -fsSL --retry 3 --retry-all-errors -C - -A "$ua" -o "/tmp/osm/$c.osm.pbf" "$url"; then break; fi
-              echo "attempt $attempt for $c stopped at $(stat -c %s "/tmp/osm/$c.osm.pbf" 2>/dev/null || echo 0) bytes"
-              [ "$attempt" = 6 ] && exit 1
-              sleep 20
-            done
-            echo "$(cut -d' ' -f1 "/tmp/osm/$c.md5")  /tmp/osm/$c.osm.pbf" | md5sum -c -
-            ls -l "/tmp/osm/$c.osm.pbf"
-          done
+        # Waits up to a quarter of an hour per request when Geofabrik refuses or drops the connection.
+        timeout-minutes: 45
+        run: scripts/geofabrik-download.sh /tmp/osm && ls -l /tmp/osm
       - name: Cut out the objects to count
         run: |
           scripts/osm-coverage.sh /tmp/osm/netherlands.osm.pbf /tmp/osm/nl.geojsonseq
