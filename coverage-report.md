@@ -8,14 +8,14 @@ contributors, ODbL 1.0.
 
 | | NL | BE |
 |---|---|---|
-| stations | 4062 | 3054 |
-| `opening_hours` | 2754 (68%) | 826 (27%) |
-| ...`24/7` | 1983 (49%) | 717 (23%) |
-| ...simple form (days and times) | 2687 (66%) | 809 (26%) |
-| `brand` | 3647 (90%) | 2641 (86%) |
-| `fuel:diesel` | 1543 (38%) | 1822 (60%) |
+| stations | 4061 | 3055 |
+| `opening_hours` | 2753 (68%) | 827 (27%) |
+| ...`24/7` | 1982 (49%) | 717 (23%) |
+| ...simple form (days and times) | 2686 (66%) | 810 (27%) |
+| `brand` | 3646 (90%) | 2642 (86%) |
+| `fuel:diesel` | 1543 (38%) | 1824 (60%) |
 | `fuel:lpg` | 455 (11%) | 263 (9%) |
-| `fuel:adblue` | 198 (5%) | 318 (10%) |
+| `fuel:adblue` | 198 (5%) | 319 (10%) |
 | `fuel:HGV_diesel` | 80 (2%) | 54 (2%) |
 
 ## Rest and truck parking
@@ -38,7 +38,7 @@ contributors, ODbL 1.0.
 
 | | NL | BE |
 |---|---|---|
-| garages | 1924 | 826 |
+| garages | 1924 | 828 |
 | `maxheight` | 157 (8%) | 84 (10%) |
 | ...a plain height in metres | 157 (8%) | 84 (10%) |
 | ...below 2.10 m | 92 (5%) | 55 (7%) |
