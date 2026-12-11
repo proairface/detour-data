@@ -130,7 +130,7 @@ the van's height.
 - Places © OpenStreetMap contributors (ODbL 1.0); RDW heights CC0. The sign at the entrance always
   counts.
 
-## `fuel-prices.json`: the CBS's average pump prices per day
+## `fuel-prices.json`: average pump prices (CBS daily, Weekly Oil Bulletin weekly)
 
 Written weekly by `.github/workflows/fuel-prices.yml` with `scripts/fuel-prices.mjs`, from CBS table
 80416ned ("Pompprijzen motorbrandstoffen"), downloaded on GitHub's runners through the CBS's OData
@@ -144,6 +144,15 @@ average moved since that day. It is never shown as the price at a station.
 - A newest day older than 21 days means the CBS feed stopped: the run fails and last week's file
   stays.
 - Source: CBS, CC BY 4.0. National averages from fuel-card payments, not station prices.
+- `countries`: Belgium, Germany and Luxembourg (`BE`, `DE`, `LU`), each with its own `days` (one a
+  week, the Monday, about the last 58), `euro95`, `diesel` and `lpg`, from the European Commission's
+  Weekly Oil Bulletin (prices history, sheet "Prices with taxes": the national average with all
+  taxes, in euro per 1000 litres, here per litre), read by `scripts/oil-bulletin.mjs`. Each has
+  `lookBackDays: 14`, how far an app may reach back for a price, since a week can be missing.
+  Columns are found by their code (`BE_price_with_tax_euro95`); a newest week older than 28 days
+  fails the run. The Commission allows reuse with the source acknowledged; Detour names it.
+  Belgium's official maximum prices (FOD Economie) were looked at too, but no machine-readable
+  copy from the FOD itself was found.
 
 ## `fuel-stations.json`: fuel stations and their opening hours
 
