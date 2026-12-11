@@ -28,6 +28,13 @@ permissions:
 concurrency:
   group: osm-coverage-${{ github.ref }}
 
+# bash with pipefail: a step's script piped into `tee` used to pass even when the script failed
+# (fuel-stations.mjs crashed on 11 December 2026 and the run still committed), which also hid
+# every "too few, keep last week's file" check behind a tee.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   measure:
     # Pinned: ubuntu-26.04 (ubuntu-latest from December 2026) has no osmium-tool package.

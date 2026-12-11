@@ -15,7 +15,7 @@ export const FILTERS = ["wr/boundary=low_emission_zone"];
 /** Outline points closer than this to the simplified line are dropped (metres). */
 export const SIMPLIFY_METERS = 15;
 /** Tags kept for the app: the name, where to read the rules, and the rule tags themselves. */
-const KEEP = /^(name|name:(nl|fr|de|en)|website|url|operator|start_date|end_date|low_emission_zone(:.*)?|zero_emission_zone(:.*)?|zone:.*|motor_vehicle(:.*)?|hgv(:.*)?|goods(:.*)?|motorcar(:.*)?)$/;
+const KEEP = /^(name|name:(nl|fr|de|en)|website|url|operator|start_date|end_date|access|low_emission_zone(:.*)?|zero_emission_zone(:.*)?|zone:.*|motor_vehicle(:.*)?|hgv(:.*)?|goods(:.*)?|motorcar(:.*)?)$/;
 
 function toMeters(lat0) {
   const kx = 111_320 * Math.cos((lat0 * Math.PI) / 180);
@@ -54,9 +54,13 @@ export function simplifyRing(ring, tolerance = SIMPLIFY_METERS) {
 const round = (n) => Math.round(n * 1e5) / 1e5;
 
 /** A rule tag: who may or may not enter (`motor_vehicle:conditional`, `hgv:conditional`, ...). */
-const RULE = /^(motor_vehicle|hgv|goods|motorcar)(:.*)?$|^(low|zero)_emission_zone:/;
-/** A name that says what the area is, in Dutch, French or English. */
-const ZONE_NAME = /milieu|emissie|émission|emission|\blez\b|\bze-?zone/i;
+const RULE = /^(motor_vehicle|hgv|goods|motorcar|access)(:.*)?$|^(low|zero)_emission_zone:/;
+/**
+ * A name that says what the area is, in Dutch, French, English or German. German zones are
+ * "Umweltzone ..." with `access=green_sticker_germany` and no other rule tag (Berlin, Köln: 11
+ * December 2026), so without "umwelt" here the weekly run kept 3 German zones of dozens.
+ */
+const ZONE_NAME = /milieu|emissie|émission|emission|umwelt|\blez\b|\bze-?zone/i;
 /** A zone for mopeds only (Amsterdam's, a campus's): not something a van needs to hear about. */
 const MOPEDS_ONLY = /brom|snorfiets|cyclomoteur|moped/i;
 

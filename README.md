@@ -178,7 +178,11 @@ the route lies inside a zone and names it; it does not decide whether the van ma
 - Each zone: `id` (`w`/`r` + OSM id), `country`, `name`, `tags` (the name, `website`, and the
   `low_emission_zone*`, `zone:*`, `motor_vehicle*`, `hgv*` and `goods*` tags as mapped), and
   `rings`, the outer outlines simplified to about 15 m, `[lon, lat]`.
-- Only `boundary=low_emission_zone` mapped as an area. Holes are left out.
+- Only `boundary=low_emission_zone` mapped as an area. Holes are left out. A zone is kept when it
+  carries a rule tag (including Germany's `access=green_sticker_germany`), a website, or a name that
+  says it is one ("Milieuzone", "Lage-emissiezone", "basses émissions", "Umweltzone", ...). Before
+  "Umweltzone" was added, the first four-country run (11 December 2026) kept 3 German zones; Berlin,
+  Köln, Bonn and Overath were among the ones dropped.
 - © OpenStreetMap contributors (ODbL 1.0). The signs at the zone and the city's own page always
   count: rules differ per city and per vehicle, and change.
 
@@ -230,6 +234,12 @@ and last week's file stays. `.github/workflows/freshness.yml` checks every day t
 rebuilt within 16 days (`scripts/freshness.mjs`: the newest run on main whose "Commit when changed"
 step succeeded) and fails, which does send a mail, once two weekly runs in a row have failed. A run
 started by hand or by a push still fails as before.
+
+Every step runs in bash with `pipefail` (`defaults.run.shell: bash` in each workflow). Before that,
+a script piped into `tee` passed even when it failed: on 11 December 2026 `fuel-stations.mjs` ran out
+of string space on Germany's cut, and the run committed the other files with last week's
+`fuel-stations.json` unchanged and green. The same hid the "too few, keep last week's file" checks.
+`fuel-stations.mjs` now reads its input line by line, keeping only the fuel stations.
 
 ## `coverage-report.md`: what OpenStreetMap knows, before building on it
 

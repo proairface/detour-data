@@ -40,6 +40,13 @@ permissions:
 concurrency:
   group: rest-parkings-${{ github.ref }}
 
+# bash with pipefail: a step's script piped into `tee` used to pass even when the script failed
+# (fuel-stations.mjs crashed on 11 December 2026 and the run still committed), which also hid
+# every "too few, keep last week's file" check behind a tee.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   update:
     # A failed weekly run keeps last week's file and does not fail the run, so it sends no mail:

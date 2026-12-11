@@ -9,7 +9,8 @@
 // The inputs are the rest-parkings cut (scripts/rest-parkings.sh), which already holds every
 // `amenity=fuel`. A station mapped both as a point and as an area is kept once: the area wins, and a
 // point inside or within 30 m of a kept area is dropped.
-import { readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { centreOf, metersBetween, outerRings } from "./rest-parkings.mjs";
 
 /** Fewer stations than this in one country means a broken extract, not a real week. */
@@ -53,7 +54,7 @@ export function build(inputs, minimum = MIN_STATIONS) {
   for (const [country, text] of inputs) {
     const areas = [];
     const points = [];
-    for (const raw of text.split("\n")) {
+    for (const raw of typeof text === "string" ? text.split("\n") : text) {
       const line = raw.replace(/^\u001e/, "").trim();
       if (!line) continue;
       let f;
@@ -98,7 +99,17 @@ export function report({ file, counts }) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [out, ...args] = process.argv.slice(2);
-  const inputs = args.map((a) => { const [c, f] = a.split("="); return [c, readFileSync(f, "utf8")]; });
+  // Read line by line, keeping only the fuel stations: Germany's cut of every object the OSM files
+  // use is larger than the biggest string Node can hold (11 December 2026, ERR_STRING_TOO_LONG).
+  const inputs = [];
+  for (const a of args) {
+    const [c, f] = a.split("=");
+    const lines = [];
+    for await (const line of createInterface({ input: createReadStream(f), crlfDelay: Infinity })) {
+      if (line.includes('"amenity":"fuel"')) lines.push(line);
+    }
+    inputs.push([c, lines]);
+  }
   const result = build(inputs);
   writeFileSync(out, JSON.stringify(result.file) + "\n");
   console.log(report(result));
