@@ -1,36 +1,40 @@
 #!/usr/bin/env bash
 # Downloads the OpenStreetMap data for the Netherlands and Belgium into <directory> as
-# netherlands.osm.pbf and belgium.osm.pbf, trying three sources in turn until one works:
+# netherlands.osm.pbf and belgium.osm.pbf, trying four sources in turn until one works:
 #
-# 1. Geofabrik's country extracts (download.geofabrik.de), checked against Geofabrik's own .md5.
-#    Geofabrik closed the connection mid-file on the first run (curl error 18, 518 MB of Belgium
-#    missing), refused every connection for a quarter of an hour on 11 December 2026, and once
-#    replaced a file between its .md5 and the download (a mismatch: refetch the .md5, else download
-#    again, up to three rounds).
-# 2. OpenStreetMap France's country extracts (download.openstreetmap.fr), updated daily, checked
-#    against their .md5 when there is one. The borders differ a little from Geofabrik's; the
-#    plausibility counts in the scripts that read the files still apply.
-# 3. The Overpass API (overpass-api.de, then overpass.private.coffee): not a whole country, only the
+# 1. Geofabrik's country extracts (download.geofabrik.de, daily). Geofabrik closed the connection
+#    mid-file on the first run (curl error 18), refused every connection from the runners for a
+#    quarter of an hour on 11 December 2026, and once replaced a file between its .md5 and the
+#    download.
+# 2. OpenStreetMap France's country extracts (download.openstreetmap.fr/extracts/europe/<country>
+#    .osm.pbf, with <country>.osm.pbf.md5). Meant to be daily, but Belgium was four days old on
+#    11 December 2026. Its borders reach a little further than Geofabrik's.
+# 3. BBBike's country extracts (data.bbbike.org/osm/pbf/region/europe/<country>.osm.pbf, with
+#    .md5), updated weekly.
+# 4. The Overpass API (overpass-api.de, then overpass.private.coffee): not a whole country, only the
 #    objects the cut scripts read (scripts/overpass-query.mjs builds the query from their FILTERS),
 #    saved as a small .osm.pbf. A busy Overpass server answers HTTP 200 with an error inside, so the
 #    answer is refused unless it is a complete OSM document without a <remark>.
 #
-# Each request is retried with growing waits (30 s up to 3 min) until that source has used its
-# patience (OSM_PATIENCE_SECONDS, default 600, per source and country); curl resumes a dropped
-# Geofabrik or openstreetmap.fr file where it stopped. A source that gave up on the first country is
-# not tried again for the second. Whatever the source, osmium reads every file to the end before it
-# counts (a cut-off file fails there), and the run log and step summary name the source used.
+# The three extracts are checked against the .md5 next to them. Each request is retried with growing
+# waits (30 s up to 3 min) until that source has used its patience (OSM_PATIENCE_SECONDS, default
+# 600, per source and country); curl resumes a dropped file where it stopped. A source that gave up
+# on the first country is not tried again for the second. Whatever the source, osmium reads every
+# file to the end before it counts (a cut-off file fails there), and the run log and step summary
+# name the source used.
 #
-# OSM_SOURCES picks and orders the sources (default "geofabrik osmfr overpass"), so one can be tried
-# on its own by hand. GEOFABRIK_BASE_URL, OSMFR_BASE_URL and OVERPASS_URLS point elsewhere for tests.
+# OSM_SOURCES picks and orders the sources (default "geofabrik osmfr bbbike overpass"), so one can be
+# tried on its own by hand. GEOFABRIK_BASE_URL, OSMFR_BASE_URL, BBBIKE_BASE_URL and OVERPASS_URLS
+# point elsewhere for tests.
 # Usage: scripts/osm-download.sh <directory>
 set -euo pipefail
 dir="${1:?usage: osm-download.sh <directory>}"
 here="$(cd "$(dirname "$0")" && pwd)"
-sources="${OSM_SOURCES:-geofabrik osmfr overpass}"
+sources="${OSM_SOURCES:-geofabrik osmfr bbbike overpass}"
 patience="${OSM_PATIENCE_SECONDS:-600}"
 geofabrik="${GEOFABRIK_BASE_URL:-https://download.geofabrik.de/europe}"
 osmfr="${OSMFR_BASE_URL:-https://download.openstreetmap.fr/extracts/europe}"
+bbbike="${BBBIKE_BASE_URL:-https://data.bbbike.org/osm/pbf/region/europe}"
 overpass="${OVERPASS_URLS:-https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter}"
 ua="detour-data/1 (github.com/proairface/detour-data)"
 mkdir -p "$dir"
@@ -57,34 +61,22 @@ fetch() {
 # matches <country> <pbf>: the .md5 next to it names the same file content.
 matches() { echo "$(cut -d' ' -f1 "$dir/$1.md5")  $2" | md5sum -c --status -; }
 
-from_geofabrik() {
-  local c="$1" out="$2" url="$geofabrik/$1-latest.osm.pbf" round
-  fetch "$url.md5" "$dir/$c.md5" || return 1
+# from_extract <country> <out> <pbf url> <md5 url> <name>: downloads a country extract and checks
+# it against the .md5 next to it. These servers replace a file in place (Geofabrik once did so between
+# its .md5 and the download), so on a mismatch the .md5 is fetched again, else the file is
+# downloaded again, up to three rounds.
+from_extract() {
+  local c="$1" out="$2" url="$3" md5="$4" name="$5" round
+  fetch "$md5" "$dir/$c.md5" || return 1
   for round in 1 2 3; do
     fetch "$url" "$out" -C - || return 1
     if matches "$c" "$out"; then return 0; fi
-    fetch "$url.md5" "$dir/$c.md5" || return 1
+    fetch "$md5" "$dir/$c.md5" || return 1
     if matches "$c" "$out"; then return 0; fi
-    echo "$c.osm.pbf does not match Geofabrik's .md5 (round $round); downloading it again" >&2
+    echo "$c.osm.pbf does not match $name's .md5 (round $round); downloading it again" >&2
     rm -f "$out"
   done
-  echo "giving up: $c.osm.pbf never matched Geofabrik's .md5" >&2
-  return 1
-}
-
-from_osmfr() {
-  local c="$1" out="$2" url="$osmfr/$1-latest.osm.pbf" round
-  for round in 1 2; do
-    fetch "$url" "$out" -C - || return 1
-    # One try for the .md5: when openstreetmap.fr has none, osmium's full read is the check.
-    if ! curl -fsSL --connect-timeout 30 -A "$ua" -o "$dir/$c.md5" "$url.md5"; then
-      echo "no .md5 for $url; relying on osmium's full read" >&2
-      return 0
-    fi
-    if matches "$c" "$out"; then return 0; fi
-    echo "$c.osm.pbf does not match openstreetmap.fr's .md5 (round $round); downloading it again" >&2
-    rm -f "$out"
-  done
+  echo "giving up: $c.osm.pbf never matched $name's .md5" >&2
   return 1
 }
 
@@ -123,8 +115,9 @@ for c in netherlands belgium; do
     deadline=$(( $(date +%s) + patience ))
     echo "$c: trying $s" >&2
     case "$s" in
-      geofabrik) from_geofabrik "$c" "$out" && done_with="$s" ;;
-      osmfr) from_osmfr "$c" "$out" && done_with="$s" ;;
+      geofabrik) from_extract "$c" "$out" "$geofabrik/$c-latest.osm.pbf" "$geofabrik/$c-latest.osm.pbf.md5" Geofabrik && done_with="$s" ;;
+      osmfr) from_extract "$c" "$out" "$osmfr/$c.osm.pbf" "$osmfr/$c.osm.pbf.md5" openstreetmap.fr && done_with="$s" ;;
+      bbbike) from_extract "$c" "$out" "$bbbike/$c.osm.pbf" "$bbbike/$c.osm.pbf.md5" BBBike && done_with="$s" ;;
       overpass) from_overpass "$c" "$out" && done_with="$s" ;;
       *) echo "unknown source: $s" >&2; exit 2 ;;
     esac

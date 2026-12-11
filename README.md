@@ -170,22 +170,25 @@ the route lies inside a zone and names it; it does not decide whether the van ma
 
 ## Where the OpenStreetMap data comes from
 
-Both OSM runs download through `scripts/osm-download.sh`, which tries three sources in turn per
+Both OSM runs download through `scripts/osm-download.sh`, which tries four sources in turn per
 country and names the one it used in the run's summary:
 
-1. Geofabrik's country extracts, checked against Geofabrik's `.md5`.
-2. OpenStreetMap France's country extracts (`download.openstreetmap.fr/extracts/europe/`). They
-   have no `.md5` (a 404 on 11 December 2026), so osmium's full read is the check. Their borders reach
-   a little further than Geofabrik's: on that day the Netherlands had 4296 fuel stations there
-   against 4061 at Geofabrik, Belgium 3155 against 3053 (the file is also 16% larger, so most likely a
-   strip across the border, not checked place by place).
-3. The Overpass API (`overpass-api.de`, then `overpass.private.coffee`): only the objects the cut
+1. Geofabrik's country extracts (daily), checked against Geofabrik's `.md5`.
+2. OpenStreetMap France's country extracts (`download.openstreetmap.fr/extracts/europe/`), checked
+   against their `<country>.osm.pbf.md5`. Meant to be daily; Belgium was four days old on
+   11 December 2026. Their borders reach a little further than Geofabrik's: on that day the
+   Netherlands had 4296 fuel stations there against 4061 at Geofabrik, Belgium 3155 against 3053
+   (the file is also 16% larger, so most likely a strip across the border, not checked place by
+   place).
+3. BBBike's country extracts (`data.bbbike.org/osm/pbf/region/europe/`, weekly), checked against
+   their `.md5`. BBBike runs on donations.
+4. The Overpass API (`overpass-api.de`, then `overpass.private.coffee`): only the objects the cut
    scripts read, asked with the query `scripts/overpass-query.mjs` builds from their `FILTERS`.
 
 Every source gets ten minutes of retries per country, and osmium reads each file to the end before
 anything counts it. The plausibility counts in the scripts still fail a run whose data looks thin,
 whichever source it came from. A run by hand can pick the sources (input `sources`, for example
-`overpass` to try only that one).
+`bbbike` to try only that one).
 
 ## `coverage-report.md`: what OpenStreetMap knows, before building on it
 
