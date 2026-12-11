@@ -174,8 +174,10 @@ Both OSM runs download through `scripts/osm-download.sh`, which tries three sour
 country and names the one it used in the run's summary:
 
 1. Geofabrik's country extracts, checked against Geofabrik's `.md5`.
-2. OpenStreetMap France's country extracts (`download.openstreetmap.fr/extracts/europe/`), checked
-   against their `.md5` when there is one. Their borders differ slightly from Geofabrik's.
+2. OpenStreetMap France's country extracts (`download.openstreetmap.fr/extracts/europe/`). They
+   have no `.md5` (a 404 on 11 December 2026), so osmium's full read is the check. Their borders reach
+   a little further than Geofabrik's: on that day the Netherlands had 4296 fuel stations there
+   against 4061 at Geofabrik, Belgium 3155 against 3053, the extra ones just across the border.
 3. The Overpass API (`overpass-api.de`, then `overpass.private.coffee`): only the objects the cut
    scripts read, asked with the query `scripts/overpass-query.mjs` builds from their `FILTERS`.
 
